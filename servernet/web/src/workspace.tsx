@@ -2,13 +2,14 @@
 import {useState, type ReactNode} from 'react';
 import {
   ArrowUpRight, AudioLines, Boxes, Clapperboard, Download, Folder, Images, LibraryBig,
-  Link2, LogOut, MessageSquare, Plus, RefreshCw, Search, Wallet, X,
+  Link2, LogOut, Megaphone, MessageSquare, Plus, RefreshCw, Search, Wallet, X,
 } from 'lucide-react';
 import {copy, workspaceCopy, type Locale} from './copy';
 import {categories, filterModels, priceText, pricingUnit, supportsStudio, type Category, type Model} from './catalog';
 import {inferenceCopy} from './inference-copy';
 import {connectorCopy} from './connector-copy';
 import {projectCopy} from './project-copy';
+import {adsTitle} from './ads';
 
 export type Chat = {id: string; title: string; project_id?: string | null};
 export type Account = {
@@ -17,11 +18,11 @@ export type Account = {
   ai: {spent_month: number; prompt_tokens_month: number; completion_tokens_month: number};
   display?: {eur_rate_irt: number | null; native: boolean};
 };
-export type View = 'chat' | 'models' | 'library' | 'image' | 'video' | 'audio' | 'projects' | 'connectors';
+export type View = 'chat' | 'models' | 'library' | 'image' | 'video' | 'audio' | 'projects' | 'connectors' | 'ads';
 
 const viewIcons = {
   chat: MessageSquare, models: Boxes, library: LibraryBig, image: Images, video: Clapperboard, audio: AudioLines,
-  projects: Folder, connectors: Link2,
+  projects: Folder, connectors: Link2, ads: Megaphone,
 };
 
 export function viewFromHash(): View {
@@ -50,6 +51,7 @@ type SidebarProps = {
   account: Account | null;
   busy: boolean;
   withinProject: boolean;
+  adsPilot: boolean;
   close: () => void;
   navigate: (view: View) => void;
   fresh: () => void;
@@ -97,6 +99,7 @@ export function WorkspaceSidebar(props: SidebarProps) {
             {navLink('audio', w.audio)}
           </div>
           {navLink('connectors', connectorCopy[locale].heading)}
+          {props.adsPilot && navLink('ads', adsTitle[locale])}
           {props.installControl}
         </nav>
         {chats.length > 0 && <section className="recent-chats" aria-label={w.recent}>

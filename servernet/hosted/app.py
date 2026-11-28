@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from servernet.hosted.ads import install_ads
 from servernet.hosted.config import runtime_environment
 from servernet.hosted.connectors import install_connectors
 from servernet.hosted.media import MAX_REQUEST, MEDIA_HOSTS, MediaStore, install_media, json_response
@@ -56,6 +57,8 @@ class Settings:
     testing: bool = False
     gmail_client_id: str | None = None
     gmail_client_secret: str | None = None
+    ads_members: frozenset[str] = frozenset()
+    ads_reviewers: frozenset[str] = frozenset()
 
     def __post_init__(self):
         for value in (self.origin, self.console, self.gateway, self.source_url):
@@ -315,6 +318,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     vault = install_connectors(app, store, authenticated)
     install_gmail(app, settings, store, vault, client, authenticated)
     install_projects(app, store.projects, authenticated)
+    ads = install_ads(app, settings, store, authenticated)
 
     @app.get('/auth/start')
     async def start(lang: str = 'fa', method: str = 'account'):
@@ -368,7 +372,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     @app.get('/api/session')
     async def session(request: Request):
         row = authenticated(request)
-        return {'name': row['name'], 'csrf': row['csrf']}
+        return {'name': row['name'], 'csrf': row['csrf'],
+                **({'ads_pilot': True} if ads and ads.member(row['subject']) else {})}
 
     async def gateway_get(path, row):
         try:
@@ -487,6 +492,14 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 raise HTTPException(429 if code == 429 else 503, 'Free Chat is temporarily unavailable.')
             result = {'text': data['text'], 'usage': data['usage'], 'charge_irt': 0, 'request_id': body.request_id}
             store.finish_call(row['subject'], body, data['text'], result, sources)
+            if ads:
+                try:
+                    card = await asyncio.to_thread(ads.offer, row['subject'], body.conversation_id, body.request_id, body.message)
+                except sqlite3.Error:
+                    # An unavailable ad slot must not change or fail a completed chat.
+                    card = None
+                if card:
+                    result = {**result, 'sponsor_card': card}
             return StreamingResponse(iter([event('done', result)]), media_type='text/event-stream')
         if body.image:
             messages[-1]['content'] = [{'type': 'text', 'text': messages[-1]['content']},
@@ -573,6 +586,14 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
 
 def configured_app():
     environment = runtime_environment()
+    def subjects(field):
+        value = environment.get(field)
+        if value is None:
+            return frozenset()
+        ids = value.split(',')
+        if len(ids) > 100 or not all(re.fullmatch(r'[A-Za-z0-9_-]{1,100}', item.strip()) for item in ids):
+            raise ValueError('Studio Ads pilot requires a comma-separated list of account subject IDs.')
+        return frozenset(item.strip() for item in ids)
     font_dir = Path(environment.get('SERVERNET_STUDIO_FONTS', '/run/servernet/fonts'))
     if not all((font_dir / name).is_file() for name in ('IRANSans-web.woff2', 'IRANSans-Medium-web.woff2', 'IRANSans-Bold-web.woff2')):
         raise ValueError('Install the ServerNet IRANSans font files before starting the customer app.')
@@ -582,4 +603,6 @@ def configured_app():
         source_url=environment['SERVERNET_STUDIO_SOURCE_URL'], fonts=font_dir,
         gmail_client_id=environment.get('SERVERNET_STUDIO_GMAIL_CLIENT_ID'),
         gmail_client_secret=environment.get('SERVERNET_STUDIO_GMAIL_CLIENT_SECRET'),
+        ads_members=subjects('SERVERNET_STUDIO_ADS_PILOT_MEMBERS'),
+        ads_reviewers=subjects('SERVERNET_STUDIO_ADS_PILOT_REVIEWERS'),
     ))

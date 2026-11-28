@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 ServerNet contributors
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {Fragment, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowUp, ArrowUpRight, ChartNoAxesColumnIncreasing, Code2, FolderOpen, Lightbulb, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, Sun, Wallet} from 'lucide-react';
 import {copy, workspaceCopy, type Locale} from './copy';
@@ -10,6 +10,7 @@ import {ImageAttachment, ImageAttachmentPreview, MediaComposer, MediaResult, Thi
 import {inferenceCopy} from './inference-copy';
 import {connectorCopy} from './connector-copy';
 import {ConnectedServices} from './connectors';
+import {AdsPanel, SponsorCard, adsTitle, type Sponsor} from './ads';
 import {projectCopy} from './project-copy';
 import {InstallButton, InstallDialog, useWebInstall} from './install';
 import {ChatContext, HistoryDialog, ProjectDialog, ProjectFolder, ProjectsHome, UsageDialog,
@@ -18,7 +19,7 @@ import './style.css';
 import './workspace.css';
 import './inference.css';
 
-type Message = {role: string; content: string; media?: MediaJob; image?: string};
+type Message = {role: string; content: string; media?: MediaJob; image?: string; sponsor?: Sponsor};
 type Theme = 'light' | 'dark';
 type WorkspaceDialog = {kind: 'project'; project: Project | null} | {kind: 'history' | 'usage'};
 const LANGUAGE_KEY = 'servernet.studio.language';
@@ -57,6 +58,7 @@ export function App() {
   const [mobile, setMobile] = useState(false);
   const [ready, setReady] = useState(false);
   const [signed, setSigned] = useState(false);
+  const [adsPilot, setAdsPilot] = useState(false);
   const [csrf, setCsrf] = useState('');
   const [account, setAccount] = useState<Account | null>(null);
   const [models, setModels] = useState<Model[]>([]);
@@ -200,6 +202,7 @@ export function App() {
         if (!live) return;
         const activeModels = readModels(catalog);
         setCsrf(session.csrf);
+        setAdsPilot(session.ads_pilot === true);
         setSigned(true);
         setAccount(wallet);
         setModels(activeModels);
@@ -367,7 +370,8 @@ export function App() {
     const sentImage=image;
     setImage(null);
     stickToBottom.current = true;
-    const previous = [...messages, {role: 'user', content: message, image: sentImage ?? undefined}];
+    const previous = [...messages.map(({sponsor: _sponsor, ...item}) => item),
+      {role: 'user', content: message, image: sentImage ?? undefined}];
     setMessages([...previous, {role: 'assistant', content: ''}]);
     let id = active;
     let received = '';
@@ -407,7 +411,7 @@ export function App() {
           }
           if (name === 'done') {
             finished = true;
-            setMessages([...previous, {role: 'assistant', content: value.text}]);
+            setMessages([...previous, {role: 'assistant', content: value.text, sponsor: value.sponsor_card}]);
           }
           if (name === 'error') throw new Error('Unconfirmed request');
         }
@@ -553,12 +557,12 @@ export function App() {
   const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const currentProjectChats: ProjectChatState = projectChats && projectChats.id === sidebarProjectId ? projectChats.chats : {status: 'loading'};
   const recentChats = sidebarProjectId ? currentProjectChats.status === 'ready' ? currentProjectChats.value : [] : chats;
-  const displayedView = view === 'connectors' ? connectorCopy[locale].heading : view === 'projects' ? pageProject?.name ?? p.title
+  const displayedView = view === 'ads' ? adsTitle[locale] : view === 'connectors' ? connectorCopy[locale].heading : view === 'projects' ? pageProject?.name ?? p.title
     : view === 'models' ? w.catalog : view === 'library' ? w.history : w[view];
   return <div className="workspace">
     <WorkspaceSidebar brand={brand} locale={locale} view={view} open={mobile} collapsed={collapsed} chats={recentChats}
       installControl={<InstallButton locale={locale} state={webInstall} sidebar/>}
-      active={active} account={account} busy={busy} withinProject={Boolean(sidebarProjectId)} close={() => setMobile(false)}
+      active={active} account={account} busy={busy} withinProject={Boolean(sidebarProjectId)} adsPilot={adsPilot} close={() => setMobile(false)}
       navigate={target => {if (target === 'chat' && chatProjectId) fresh(); else navigate(target);}}
       fresh={() => fresh(sidebarProjectId)} openChat={open} refreshBalance={refresh} logout={logout}/>
     <button type="button" className="backdrop" data-open={mobile||undefined} tabIndex={mobile ? 0 : -1}
@@ -590,6 +594,7 @@ export function App() {
       </header>
       {view === 'library' ? <ConversationLibrary locale={locale} chats={chats} busy={busy} open={open}/>
         : view === 'connectors' ? <ConnectedServices locale={locale} csrf={csrf} useInChat={!busy && !pending ? useConnectionResult : undefined}/>
+        : view === 'ads' ? adsPilot ? <AdsPanel locale={locale} csrf={csrf}/> : <div className="notice">{t.error}</div>
         : view === 'projects' ? pageProject
           ? <ProjectFolder key={pageProject.id} locale={locale} project={pageProject} conversations={currentProjectChats} busy={busy} openChat={open}
             newChat={() => fresh(pageProject.id)} edit={() => setDialog({kind: 'project', project: pageProject})} back={() => navigate('projects')}
@@ -619,7 +624,7 @@ export function App() {
                 const media = message.media;
                 const waiting = !media && message.role === 'assistant' && !message.content && busy;
                 const working = waiting || media?.state === 'sending' || media?.state === 'processing' || media?.state === 'unknown';
-                return <article key={index} className={'message ' + message.role + (working ? ' message-working' : '')}>
+                return <Fragment key={index}><article className={'message ' + message.role + (working ? ' message-working' : '')}>
                   {!working && <div className="message-avatar">{message.role === 'assistant' ? <img src="/servernet.svg" alt=""/> : account?.customer.name.charAt(0)}</div>}
                   <div>
                     {!working && <b>{message.role === 'assistant' ? t.assistant : t.you}</b>}
@@ -627,7 +632,7 @@ export function App() {
                     {media ? <MediaResult job={media} locale={locale} refresh={()=>{void checkMedia(media.id);}}/> :
                       waiting ? <Thinking text={f.thinking}/> : <div className="message-content" dir="auto">{message.content}</div>}
                   </div>
-                </article>;
+                </article>{adsPilot && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
               })}
             </div>}
           </div>
