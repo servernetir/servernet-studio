@@ -28,6 +28,9 @@ export type Model = {
   category: Category;
   context_length: number | null;
   label: string;
+  name?: string;
+  provider?: string;
+  owned_by?: string;
   vision?: boolean;
   free?: boolean;
   pricing?: Pricing | null;

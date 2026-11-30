@@ -208,6 +208,8 @@ html[dir=rtl] .workspace { --drawer-offscreen: 104%; --drawer-retract: 12px; }
   flex-direction: column;
 }
 .workspace-header {
+  position: relative;
+  z-index: 10;
   flex: 0 0 auto;
   min-height: 64px;
   border-block-end: 1px solid var(--line);
@@ -232,30 +234,7 @@ html[dir=rtl] .desktop-toggle svg { transform: scaleX(-1); }
   color: var(--ink);
   font-size: 12px;
 }
-.model-selector {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--glass);
-}
-.model-selector select {
-  min-width: 0;
-  max-width: min(34vw, 290px);
-  min-height: 34px;
-  font: 600 13px 'Segoe UI', system-ui, sans-serif;
-  direction: ltr;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.model-selector option, .workspace-header .language option { background: var(--surface); }
-.model-dot { width: 6px; height: 6px; border-radius: 50%; background: #4da68e; flex-shrink: 0; }
-.model-selector:has(select:disabled) .model-dot { background: var(--muted); }
+.workspace-header .language option { background: var(--surface); }
 .usage {
   display: inline-flex;
   align-items: center;
@@ -441,7 +420,6 @@ html[dir=rtl] .desktop-toggle svg { transform: scaleX(-1); }
   .desktop-toggle, .usage span { display: none; }
   .workspace-header { padding-inline: 8px; min-height: 54px; }
   .workspace-header-left, .workspace-header-right { gap: 4px; }
-  .model-selector select { max-width: min(40vw, 280px); }
   .suggestions { max-width: 390px; grid-template-columns: 1fr; margin: 16px auto 0; gap: 6px; }
   .suggestions button { min-height: 40px; padding-block: 7px; }
   .welcome { padding: 15px 0; }
