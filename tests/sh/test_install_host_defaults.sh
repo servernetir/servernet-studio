@@ -12,7 +12,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 INSTALL_SH="$REPO_ROOT/install.sh"
 INSTALL_PS1="$REPO_ROOT/install.ps1"
 SETUP_SH="$REPO_ROOT/studio/setup.sh"
-README="$REPO_ROOT/README.md"
+# The branded product README links the preserved local-engine guide. Keep
+# checking its real launch commands rather than passing on an empty parse.
+README="$REPO_ROOT/docs/upstream/README.md"
+PRODUCT_README="$REPO_ROOT/README.md"
 STUDIO_CLI="$REPO_ROOT/unsloth_cli/commands/studio.py"
 assert_ge() {
     _label="$1"; _actual="$2"; _min="$3"
@@ -394,7 +397,11 @@ assert_no_wildcard_bind \
     "$(cat "$INSTALL_PS1")"
 
 echo ""
-echo "=== README.md launch commands ==="
+echo "=== Preserved local-engine guide launch commands ==="
+
+assert_contains \
+    "README: the product links the checked local-engine guide" \
+    "$(cat "$PRODUCT_README")" "docs/upstream/README.md"
 
 _readme_facts=$(python3 "$PROBE" readme "$README" "$STUDIO_CLI")
 
