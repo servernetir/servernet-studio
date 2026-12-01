@@ -1,11 +1,9 @@
 name: Publish ServerNet Studio 0.2.3 unsigned preview
 
 on:
-  push:
-    branches: [develop]
-    paths:
-      - '.github/workflows/servernet-preview-0.2.3.yml'
-      - '.github/scripts/publish-servernet-preview-0.2.3.py'
+  # This one-shot preview is already published. Maintenance must not rerun it.
+  # Its source/artifact hashes and refusal to overwrite a release remain pinned.
+  workflow_dispatch:
 
 permissions: {}
 concurrency:
@@ -21,7 +19,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           sparse-checkout: '.github/scripts/publish-servernet-preview-0.2.3.py'
