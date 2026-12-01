@@ -350,5 +350,7 @@ def test_the_elevated_apt_install_runs_apt_get_by_absolute_path():
 
 def test_the_readme_dev_studio_home_is_ignored_by_git():
     # README's dev install uses UNSLOTH_STUDIO_HOME="$PWD/.studio": `git add .` must not stage it.
-    assert 'UNSLOTH_STUDIO_HOME="$PWD/.studio"' in _read(REPO_ROOT / "README.md")
+    assert 'UNSLOTH_STUDIO_HOME="$PWD/.studio"' in _read(
+        REPO_ROOT / "docs" / "upstream" / "README.md"
+    )
     assert "/.studio/" in _read(REPO_ROOT / ".gitignore").splitlines()

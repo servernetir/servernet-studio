@@ -655,7 +655,7 @@ def test_the_in_app_updates_know_the_images_code_tree():
 
 
 def test_the_docs_mount_the_studio_home():
-    for doc in (DOCKER / "DOCKERHUB.md", REPO / "README.md"):
+    for doc in (DOCKER / "DOCKERHUB.md", REPO / "docs" / "upstream" / "README.md"):
         assert "-v unsloth-studio:/opt/unsloth-studio" in doc.read_text(encoding = "utf-8"), doc
 
 

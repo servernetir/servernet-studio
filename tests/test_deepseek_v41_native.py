@@ -1352,6 +1352,7 @@ def test_kept_position_loss_goes_through_the_fused_ce_rewrite(monkeypatch):
         unsloth_fused_lm_head_loss = fused,
         EMPTY_LOGITS = torch.empty(0),
         _can_fuse_loss = lambda f: True,
+        _fuses_model = lambda model: True,
     )
     exec(rewritten, namespace)
     forward = namespace["forward"]

@@ -874,7 +874,10 @@ def test_run_sh_is_quiet_when_the_runtime_is_present(tmp_path: Path):
 
 
 def test_the_docs_point_at_the_installer():
-    for doc in (REPO_ROOT / "docker" / "DOCKERHUB.md", REPO_ROOT / "README.md"):
+    for doc in (
+        REPO_ROOT / "docker" / "DOCKERHUB.md",
+        REPO_ROOT / "docs" / "upstream" / "README.md",
+    ):
         text = doc.read_text(encoding = "utf-8")
         assert (
             "install_nvidia_toolkit.sh -o install_nvidia_toolkit.sh && sudo -E bash install_nvidia_toolkit.sh"

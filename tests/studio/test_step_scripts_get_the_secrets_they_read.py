@@ -95,17 +95,28 @@ _INDEXED = re.compile(r"secrets\[\s*([^\]]+?)\s*\]")
 # Pin complete, file-scoped expressions: neither a new alias nor a swapped OS
 # credential is permitted by a general exception.
 _SCOPED_SECRET_EXPRESSIONS = {
-    ("servernet-desktop.yml", "CSC_LINK"):
-        "runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_LINK || secrets.SERVERNET_WIN_CSC_LINK",
-    ("servernet-desktop.yml", "CSC_KEY_PASSWORD"):
-        "runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_PASSWORD || secrets.SERVERNET_WIN_CSC_PASSWORD",
+    (
+        "servernet-desktop.yml",
+        "CSC_LINK",
+    ): "runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_LINK || secrets.SERVERNET_WIN_CSC_LINK",
+    (
+        "servernet-desktop.yml",
+        "CSC_KEY_PASSWORD",
+    ): "runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_PASSWORD || secrets.SERVERNET_WIN_CSC_PASSWORD",
     ("servernet-desktop.yml", "APPLE_ID"): "secrets.SERVERNET_APPLE_ID",
-    ("servernet-desktop.yml", "APPLE_APP_SPECIFIC_PASSWORD"): "secrets.SERVERNET_APPLE_APP_PASSWORD",
+    (
+        "servernet-desktop.yml",
+        "APPLE_APP_SPECIFIC_PASSWORD",
+    ): "secrets.SERVERNET_APPLE_APP_PASSWORD",
     ("servernet-desktop.yml", "APPLE_TEAM_ID"): "secrets.SERVERNET_APPLE_TEAM_ID",
-    ("servernet-signing-readiness.yml", "WINDOWS_CONFIGURED"):
-        "secrets.SERVERNET_WIN_CSC_LINK != '' && secrets.SERVERNET_WIN_CSC_PASSWORD != '' && vars.SERVERNET_WINDOWS_PUBLISHER != ''",
-    ("servernet-signing-readiness.yml", "MAC_CONFIGURED"):
-        "secrets.SERVERNET_MAC_CSC_LINK != '' && secrets.SERVERNET_MAC_CSC_PASSWORD != '' && secrets.SERVERNET_APPLE_ID != '' && secrets.SERVERNET_APPLE_APP_PASSWORD != '' && secrets.SERVERNET_APPLE_TEAM_ID != ''",
+    (
+        "servernet-signing-readiness.yml",
+        "WINDOWS_CONFIGURED",
+    ): "secrets.SERVERNET_WIN_CSC_LINK != '' && secrets.SERVERNET_WIN_CSC_PASSWORD != '' && vars.SERVERNET_WINDOWS_PUBLISHER != ''",
+    (
+        "servernet-signing-readiness.yml",
+        "MAC_CONFIGURED",
+    ): "secrets.SERVERNET_MAC_CSC_LINK != '' && secrets.SERVERNET_MAC_CSC_PASSWORD != '' && secrets.SERVERNET_APPLE_ID != '' && secrets.SERVERNET_APPLE_APP_PASSWORD != '' && secrets.SERVERNET_APPLE_TEAM_ID != ''",
 }
 
 

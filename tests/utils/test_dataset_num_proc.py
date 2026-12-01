@@ -119,10 +119,12 @@ def test_active_offload_keeps_dataset_mapping_in_process(monkeypatch, dnp):
 def test_unavailable_or_inactive_offload_does_not_block_workers(monkeypatch, dnp, state):
     _force_start_method(monkeypatch, dnp, "fork")
     module = types.ModuleType("unsloth_zoo.block_swap")
+
     def probe():
         if state == "error":
             raise RuntimeError("fixture probe unavailable")
         return False
+
     if state != "missing":
         module.offload_active = probe
     monkeypatch.setitem(sys.modules, module.__name__, module)

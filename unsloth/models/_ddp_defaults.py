@@ -43,7 +43,9 @@ _SKIPPABLE_NAME_MARKERS = (
     "lm_head",
     "embed",
 )
-_CLASSIFIER_HEADS = ("score", "classifier")
+# PEFT 0.22 includes pre_classifier in the default SEQ_CLS modules_to_save,
+# including on models where only score exists.
+_CLASSIFIER_HEADS = ("score", "classifier", "pre_classifier")
 _SUBMODEL_CONFIG_KEYS = ("vision_config", "audio_config", "vision_tower", "speech_config")
 _MOE_CONFIG_KEYS = (
     "num_experts",

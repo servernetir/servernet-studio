@@ -19,7 +19,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "docker-publish.yml"
 HUB_README = REPO_ROOT / "docker" / "DOCKERHUB.md"
-REPO_README = REPO_ROOT / "README.md"
+REPO_README = REPO_ROOT / "docs" / "upstream" / "README.md"
 TOOLKIT_INSTALLER = REPO_ROOT / "docker" / "install_nvidia_toolkit.sh"
 
 DEFAULT_SECRET = "not-a-secret"
