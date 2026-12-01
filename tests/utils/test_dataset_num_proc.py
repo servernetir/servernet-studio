@@ -106,6 +106,29 @@ def test_fork_start_method_honours_explicit_value(monkeypatch, dnp):
     assert dnp.get_dataset_num_proc(6) == 6
 
 
+def test_active_offload_keeps_dataset_mapping_in_process(monkeypatch, dnp):
+    _force_start_method(monkeypatch, dnp, "fork")
+    module = types.ModuleType("unsloth_zoo.block_swap")
+    module.offload_active = lambda: True
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    assert dnp.get_dataset_num_proc(6) is None
+    assert "page-locked" in dnp._workers_unusable_reason()
+
+
+@pytest.mark.parametrize("state", ["missing", "inactive", "error"])
+def test_unavailable_or_inactive_offload_does_not_block_workers(monkeypatch, dnp, state):
+    _force_start_method(monkeypatch, dnp, "fork")
+    module = types.ModuleType("unsloth_zoo.block_swap")
+    def probe():
+        if state == "error":
+            raise RuntimeError("fixture probe unavailable")
+        return False
+    if state != "missing":
+        module.offload_active = probe
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    assert dnp._workers_unusable_reason() is None
+
+
 @pytest.mark.parametrize("value", [1, 0, -4])
 def test_non_positive_and_one_normalise_to_none(monkeypatch, dnp, value):
     # `1` is a trap: callers mean serial, datasets >= 4.0 builds a Pool(1).
