@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 ServerNet contributors
-import {Fragment, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowUp, ArrowUpRight, ChartNoAxesColumnIncreasing, Code2, FolderOpen, Lightbulb, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, Sun, Wallet} from 'lucide-react';
 import {copy, workspaceCopy, type Locale} from './copy';
@@ -12,6 +12,7 @@ import {connectorCopy} from './connector-copy';
 import {ConnectedServices} from './connectors';
 import {AdsPanel, SponsorCard, adsTitle, type Sponsor} from './ads';
 import {projectCopy} from './project-copy';
+import {ModelPicker} from './model-picker';
 import {InstallButton, InstallDialog, useWebInstall} from './install';
 import {ChatContext, HistoryDialog, ProjectDialog, ProjectFolder, ProjectsHome, UsageDialog,
   projectIdFromHash, type Project, type ProjectChatState, type ProjectsState, type ProjectSettings} from './projects';
@@ -86,7 +87,7 @@ export function App() {
   const chatProject = projectList.find(project => project.id === chatProjectId) ?? null;
   const pageProject = projectList.find(project => project.id === projectPageId) ?? null;
   const sidebarProjectId = view === 'chat' ? chatProjectId : view === 'projects' ? pageProject?.id ?? null : null;
-  const selectableModels = models.filter(supportsStudio);
+  const selectableModels = useMemo(() => models.filter(supportsStudio), [models]);
   const currentModel = models.find(entry => entry.id === model);
   const visionModel = models.find(entry=>entry.vision);
   const rate = account?.display?.eur_rate_irt ?? null;
@@ -575,12 +576,7 @@ export function App() {
           <button ref={mobileToggle} type="button" className="mobile-toggle icon-button" aria-controls="studio-sidebar" aria-expanded={mobile}
             aria-label={w.expand} onClick={() => setMobile(true)}><Menu size={21}/></button>
           {view === 'chat'
-            ? <div className="model-selector">
-              <span className="model-dot" aria-hidden="true"/>
-              <select aria-label={f.model} value={model} onChange={event => setModel(event.target.value)} disabled={busy || !selectableModels.length}>
-                {selectableModels.length ? selectableModels.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>) : <option value="">{t.noModels}</option>}
-              </select>
-            </div>
+            ? <ModelPicker locale={locale} models={selectableModels} value={model} onChange={setModel} disabled={busy}/>
             : <span className="header-location">{displayedView}</span>}
         </div>
         <div className="workspace-header-right">
