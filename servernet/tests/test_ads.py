@@ -79,7 +79,7 @@ def test_workflow_keeps_ads_out_of_model_history_and_analytics_isolated(pilot):
     review(other, ad, expect=403)
     assert other.get('/api/ads').json()['ads'] == []
     assert other.post('/api/ads/creatives/'+ad['id'], json=AD).status_code == 404
-    assert manager.get('/api/ads').json()['pending'][0]['destination'] == AD['destination']
+    assert manager.get('/api/ads').json()['review']['items'][0]['destination'] == AD['destination']
     review(manager, ad)
     assert reader.post('/api/ads/preference', json={'enabled':True}, headers={'Origin':'https://wrong.example'}).status_code == 403
     assert 'sponsor_card' not in chat(reader)[0]
@@ -195,3 +195,56 @@ def test_future_campaign_and_disabled_ad_are_not_eligible(pilot):
     assert owner.post('/api/ads/creatives/'+disabled['id']+'/enabled',json={'enabled':False}).status_code == 204
     reader.post('/api/ads/preference',json={'enabled':True})
     assert 'sponsor_card' not in chat(reader)[0]
+
+
+def test_desktop_does_not_receive_a_sponsor_card(pilot):
+    login,_,_ = pilot
+    owner, manager, reader = map(login, ('owner','manager','reader'))
+    review(manager, creative(owner))
+    reader.post('/api/ads/preference',json={'enabled':True})
+    reader.headers['User-Agent'] = 'Mozilla/5.0 Chrome/140 Electron/35.0.0'
+    assert 'sponsor_card' not in chat(reader)[0]
+    reader.headers['User-Agent'] = 'Mozilla/5.0 Chrome/140'
+    assert 'sponsor_card' in chat(reader)[0]
+
+
+def test_opt_out_is_reflected_in_session_and_invalidates_old_receipts(pilot):
+    login,_,_ = pilot
+    owner, manager, reader = map(login, ('owner','manager','reader'))
+    review(manager, creative(owner))
+    assert reader.get('/api/session').json()['ads_opted_in'] is False
+    assert reader.post('/api/ads/preference',json={'enabled':True}).status_code == 204
+    assert reader.get('/api/session').json()['ads_opted_in'] is True
+    old = chat(reader)[0]['sponsor_card']['receipt']
+    assert reader.post('/api/ads/preference',json={'enabled':False}).status_code == 204
+    assert reader.get('/api/session').json()['ads_opted_in'] is False
+    assert 'sponsor_card' not in chat(reader)[0]
+    assert reader.post('/api/ads/preference',json={'enabled':True}).status_code == 204
+    assert reader.post('/api/ads/events',json={'event':'click','receipt':old}).status_code == 204
+    stats = owner.get('/api/ads').json()['ads'][0]
+    assert stats['clicks'] == stats['impressions'] == stats['simulated_irt'] == 0
+
+
+def test_reviewer_can_revoke_an_approval_beyond_the_first_100(pilot):
+    login,_,app = pilot
+    owner, manager, reader = map(login, ('owner','manager','reader'))
+    ad = creative(owner)
+    with app.state.store.connect() as db:
+        # Older rows represent already-reviewed ads across multiple campaigns.
+        for offset in range(101):
+            campaign_id, ad_id = uuid.uuid4().hex, uuid.uuid4().hex
+            db.execute('INSERT INTO studio_ad_campaigns VALUES (?,?,?,?,?,?,?,?,?)',
+                       (campaign_id,'owner','Approved pilot',3000,3000,None,None,1,offset))
+            db.execute('''INSERT INTO studio_ads SELECT ?,?,sponsor,copy,cta,destination,topic,keywords,
+                        daily_irt,max_cpc_irt,revision,'approved',enabled,note FROM studio_ads WHERE id=?''',
+                       (ad_id,campaign_id,ad['id']))
+    review(manager,ad)
+    assert reader.get('/api/ads?review_status=approved').json()['review'] is None
+    assert manager.get('/api/ads').json()['review']['items'] == []
+    first = manager.get('/api/ads?review_status=approved').json()['review']
+    assert first['pages'] == 3 and len(first['items']) == 50 and ad['id'] not in {a['id'] for a in first['items']}
+    last = manager.get('/api/ads?review_status=approved&review_page=3').json()['review']
+    assert last['page'] == 3 and ad['id'] in {a['id'] for a in last['items']}
+    review(manager,ad,decision='rejected',note='Revoked from the last page')
+    last = manager.get('/api/ads?review_status=approved&review_page=3').json()['review']
+    assert len(last['items']) == 1 and last['items'][0]['id'] != ad['id']

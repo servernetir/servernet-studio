@@ -60,6 +60,9 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [signed, setSigned] = useState(false);
   const [adsPilot, setAdsPilot] = useState(false);
+  const [adsConsent, setAdsConsent] = useState(false);
+  const adsConsentVersion = useRef(0);
+  const desktopAdsUnsupported = Boolean(window.servernetDesktop) || /\bElectron\//i.test(navigator.userAgent);
   const [csrf, setCsrf] = useState('');
   const [account, setAccount] = useState<Account | null>(null);
   const [models, setModels] = useState<Model[]>([]);
@@ -204,6 +207,7 @@ export function App() {
         const activeModels = readModels(catalog);
         setCsrf(session.csrf);
         setAdsPilot(session.ads_pilot === true);
+        setAdsConsent(session.ads_opted_in === true);
         setSigned(true);
         setAccount(wallet);
         setModels(activeModels);
@@ -361,9 +365,18 @@ export function App() {
     else setChats(await (await api(PERSONAL_CONVERSATIONS)).json());
   }
 
+  function applyAdsConsent(enabled:boolean) {
+    setAdsConsent(enabled);
+    if(!enabled) {
+      adsConsentVersion.current++;
+      setMessages(items=>items.map(({sponsor: _sponsor, ...message})=>message));
+    }
+  }
+
   async function send() {
     if (busy || pending || !model || !text.trim() || (image && !currentModel?.vision)) return;
     ++requestVersion.current;
+    const sponsorVersion = adsConsentVersion.current;
     const message = text.trim();
     setError('');
     setBusy(true);
@@ -412,7 +425,8 @@ export function App() {
           }
           if (name === 'done') {
             finished = true;
-            setMessages([...previous, {role: 'assistant', content: value.text, sponsor: value.sponsor_card}]);
+            const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
+            setMessages([...previous, {role: 'assistant', content: value.text, sponsor}]);
           }
           if (name === 'error') throw new Error('Unconfirmed request');
         }
@@ -489,6 +503,8 @@ export function App() {
       await api('/api/logout', {method: 'POST'});
       ++requestVersion.current;
       setSigned(false);
+      setAdsPilot(false);
+      applyAdsConsent(false);
       setAccount(null);
       setMessages([]);
       setChats([]);
@@ -590,7 +606,7 @@ export function App() {
       </header>
       {view === 'library' ? <ConversationLibrary locale={locale} chats={chats} busy={busy} open={open}/>
         : view === 'connectors' ? <ConnectedServices locale={locale} csrf={csrf} useInChat={!busy && !pending ? useConnectionResult : undefined}/>
-        : view === 'ads' ? adsPilot ? <AdsPanel locale={locale} csrf={csrf}/> : <div className="notice">{t.error}</div>
+        : view === 'ads' ? adsPilot ? <AdsPanel locale={locale} csrf={csrf} desktop={desktopAdsUnsupported} onPreference={applyAdsConsent}/> : <div className="notice">{t.error}</div>
         : view === 'projects' ? pageProject
           ? <ProjectFolder key={pageProject.id} locale={locale} project={pageProject} conversations={currentProjectChats} busy={busy} openChat={open}
             newChat={() => fresh(pageProject.id)} edit={() => setDialog({kind: 'project', project: pageProject})} back={() => navigate('projects')}
@@ -628,7 +644,7 @@ export function App() {
                     {media ? <MediaResult job={media} locale={locale} refresh={()=>{void checkMedia(media.id);}}/> :
                       waiting ? <Thinking text={f.thinking}/> : <div className="message-content" dir="auto">{message.content}</div>}
                   </div>
-                </article>{adsPilot && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
+                </article>{adsPilot && adsConsent && !desktopAdsUnsupported && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
               })}
             </div>}
           </div>

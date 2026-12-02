@@ -17,6 +17,7 @@ const strings = {
     loading:'در حال دریافت اطلاعات…', noCampaign:'برای ساخت تبلیغ، ابتدا یک کمپین بسازید.', noAds:'هنوز تبلیغی ثبت نشده است.',
     error:'عملیات انجام نشد. بودجه، تاریخ‌ها، لینک و تناسب کلیدواژه با موضوع را بررسی و دوباره تلاش کنید.', retry:'بارگذاری دوباره',
     review:'بررسی تبلیغات', note:'دلیل رد یا لغو تأیید', approve:'تأیید', reject:'رد / لغو تأیید', noReview:'تبلیغی برای بررسی وجود ندارد.',
+    previous:'صفحهٔ قبل', next:'صفحهٔ بعد', page:'صفحه', desktop:'نمایش کارت تبلیغاتی در نسخهٔ مرورگر استودیو در دسترس است.',
     pending:'در انتظار بررسی', approved:'تأییدشده', rejected:'ردشده', impressions:'نمایش', clicks:'کلیک', spend:'هزینهٔ آزمایشی (تومان)',
     topics:{hosting:'هاست و سرور', gpu:'پردازندهٔ گرافیکی ابری', studio:'ابزار تولید محتوا', automation:'اتوماسیون'}},
   en: {badge:'Pilot', lead:'Text ads in Studio Free Chat. All amounts are simulated; no wallet charges.',
@@ -29,6 +30,7 @@ const strings = {
     preview:'Preview', disclosure:'Ad · Sponsored', hide:'Hide ad', loading:'Loading…', noCampaign:'Create a campaign before adding ads.', noAds:'No ads yet.',
     error:'Could not save or load. Check budgets, dates, destination and topic keywords, then retry.', retry:'Reload',
     review:'Ad review', note:'Reason for rejection or revocation', approve:'Approve', reject:'Reject / revoke', noReview:'No ads to review.',
+    previous:'Previous page', next:'Next page', page:'Page', desktop:'Sponsored cards are available in the Studio browser app.',
     pending:'Under review', approved:'Approved', rejected:'Rejected', impressions:'Impressions', clicks:'Clicks', spend:'Simulated spend (toman)',
     topics:{hosting:'Hosting and servers', gpu:'Cloud GPU', studio:'Content creation', automation:'Automation'}},
   tr: {badge:'Pilot', lead:'Studio Ücretsiz Sohbette metin reklamları. Tüm tutarlar simülasyondur; cüzdandan ücret alınmaz.',
@@ -41,6 +43,7 @@ const strings = {
     preview:'Önizleme', disclosure:'Reklam · Sponsorlu', hide:'Reklamı gizle', loading:'Yükleniyor…', noCampaign:'Reklam eklemeden önce kampanya oluşturun.', noAds:'Henüz reklam yok.',
     error:'İşlem başarısız. Bütçeyi, tarihleri, bağlantıyı ve anahtar kelimeleri denetleyip yeniden deneyin.', retry:'Yenile',
     review:'Reklam incelemesi', note:'Reddetme veya onayı geri alma nedeni', approve:'Onayla', reject:'Reddet / geri al', noReview:'İncelenecek reklam yok.',
+    previous:'Önceki sayfa', next:'Sonraki sayfa', page:'Sayfa', desktop:'Sponsorlu kartlar Studio tarayıcı uygulamasında kullanılabilir.',
     pending:'İncelemede', approved:'Onaylandı', rejected:'Reddedildi', impressions:'Gösterim', clicks:'Tıklama', spend:'Simüle edilen harcama (tümen)',
     topics:{hosting:'Barındırma ve sunucular', gpu:'Bulut GPU', studio:'İçerik üretimi', automation:'Otomasyon'}},
 };
@@ -50,7 +53,9 @@ type Campaign = {id:string; name:string; daily_irt:number; total_irt:number|null
 type Ad = {id:string; campaign:string; campaign_name?:string; sponsor:string; copy:string; cta:string; destination:string; topic:Topic;
   keywords:string[]; daily_irt:number; max_cpc_irt:number; revision:number; status:'pending'|'approved'|'rejected'; enabled:number; note:string;
   impressions:number; clicks:number; simulated_irt:number};
-type Overview = {campaigns:Campaign[]; ads:Ad[]; pending:Ad[]; can_review:boolean; opted_in:boolean; topics:Record<Topic,string[]>};
+type ReviewStatus = 'pending'|'approved';
+type ReviewPage = {items:Ad[]; status:ReviewStatus; page:number; pages:number};
+type Overview = {campaigns:Campaign[]; ads:Ad[]; review:ReviewPage|null; opted_in:boolean; topics:Record<Topic,string[]>};
 export type Sponsor = Pick<Ad,'sponsor'|'copy'|'cta'|'destination'> & {receipt:string};
 
 export function SponsorCard({ad, locale, csrf}: {ad:Sponsor; locale:Locale; csrf:string}) {
@@ -88,7 +93,7 @@ const dateInput = (timestamp:number|null|undefined) => {
 };
 const inputDate = (data:FormData, field:string) => data.get(field) ? Math.floor(new Date(String(data.get(field))).getTime()/1000) : null;
 
-export function AdsPanel({locale,csrf}: {locale:Locale; csrf:string}) {
+export function AdsPanel({locale,csrf,desktop,onPreference}: {locale:Locale; csrf:string; desktop:boolean; onPreference:(enabled:boolean)=>void}) {
   const t = strings[locale];
   const [data,setData] = useState<Overview|null>(null), [error,setError] = useState(false), [busy,setBusy] = useState(false);
   const [campaign,setCampaign] = useState<Campaign|null|undefined>(undefined);
@@ -96,11 +101,11 @@ export function AdsPanel({locale,csrf}: {locale:Locale; csrf:string}) {
   const [topic,setTopic] = useState<Topic>('hosting');
   const [notice,setNotice] = useState('');
   const [preview,setPreview] = useState({sponsor:'',copy:'',cta:''});
-  async function refresh(signal?:AbortSignal) {
-    const response=await fetch('/api/ads',{signal});
+  async function refresh(signal?:AbortSignal, status:ReviewStatus=data?.review?.status??'pending', page=data?.review?.page??1) {
+    const response=await fetch(`/api/ads?review_status=${status}&review_page=${page}`,{signal});
     if (!response.ok) throw new Error();
     const next:Overview=await response.json();
-    if (!signal?.aborted) setData(next);
+    if (!signal?.aborted) {setData(next);onPreference(next.opted_in);}
   }
   useEffect(()=>{
     const controller=new AbortController();
@@ -115,6 +120,11 @@ export function AdsPanel({locale,csrf}: {locale:Locale; csrf:string}) {
       if (!response.ok) throw new Error();
       close?.();setNotice('✓');await refresh();
     } catch {setError(true);} finally {setBusy(false);}
+  }
+  async function reviewPage(status:ReviewStatus, page:number) {
+    if(busy) return;
+    setBusy(true);setError(false);
+    try {await refresh(undefined,status,page);} catch {setError(true);} finally {setBusy(false);}
   }
   function saveCampaign(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,8 +154,10 @@ export function AdsPanel({locale,csrf}: {locale:Locale; csrf:string}) {
     {error && <div className="notice" role="alert">{t.error} <button type="button" onClick={()=>{setError(false);void refresh().catch(()=>setError(true));}}>{t.retry}</button></div>}
     {notice && <span role="status">{notice} {t.save}</span>}
     {!data ? !error && <p role="status">{t.loading}</p> : <>
-      <div className="sn-ads-block"><label className="sn-ads-check"><input type="checkbox" checked={data.opted_in} disabled={busy}
-        onChange={e=>void write('/api/ads/preference',{enabled:e.target.checked})}/>{t.opt}</label><p>{t.optDetail}</p></div>
+      <div className="sn-ads-block">{desktop ? <p>{t.desktop}</p> : <>
+        <label className="sn-ads-check"><input type="checkbox" checked={data.opted_in} disabled={busy}
+          onChange={e=>{const enabled=e.target.checked;void write('/api/ads/preference',{enabled},()=>onPreference(enabled));}}/>{t.opt}</label>
+        <p>{t.optDetail}</p></>}</div>
       <div className="sn-ads-row"><h2>{t.campaigns}</h2><button type="button" disabled={busy} onClick={()=>setCampaign(null)}>{t.newCampaign}</button></div>
       {campaign!==undefined && <form key={campaign?.id ?? 'new-campaign'} onSubmit={saveCampaign} className="sn-ads-block sn-ads-form">
         <label>{t.name}<input name="name" minLength={2} maxLength={70} required defaultValue={campaign?.name}/></label>
@@ -188,9 +200,13 @@ export function AdsPanel({locale,csrf}: {locale:Locale; csrf:string}) {
               onChange={e=>void write(`/api/ads/creatives/${a.id}/enabled`,{enabled:e.target.checked})}/>{t.enabled}</label></div>
         </div>)}
       </section>)}
-      {data.can_review&&<section className="sn-ads-block"><h2>{t.review}</h2>
-        {!data.pending.length&&<p>{t.noReview}</p>}
-        {data.pending.map(a=><form key={`${a.id}:${a.revision}:${a.status}`} className="sn-ads-inner" onSubmit={e=>{
+      {data.review&&<section className="sn-ads-block"><h2>{t.review}</h2>
+        <div className="sn-ads-actions">
+          {(['pending','approved'] as const).map(status=><button type="button" key={status} aria-pressed={data.review?.status===status}
+            disabled={busy} onClick={()=>void reviewPage(status,1)}>{t[status]}</button>)}
+        </div>
+        {!data.review.items.length&&<p>{t.noReview}</p>}
+        {data.review.items.map(a=><form key={`${a.id}:${a.revision}:${a.status}`} className="sn-ads-inner" onSubmit={e=>{
           e.preventDefault();const form=new FormData(e.currentTarget,(e.nativeEvent as SubmitEvent).submitter);
           const decision=form.get('decision'); if(decision==='rejected'&&!String(form.get('note')).trim()){setError(true);return;}
           void write(`/api/ads/creatives/${a.id}/review`,{decision,revision:a.revision,note:form.get('note')});
@@ -202,6 +218,11 @@ export function AdsPanel({locale,csrf}: {locale:Locale; csrf:string}) {
           <div className="sn-ads-actions">{a.status==='pending'&&<button name="decision" value="approved" disabled={busy}>{t.approve}</button>}
             <button name="decision" value="rejected" disabled={busy}>{t.reject}</button></div>
         </form>)}
+        {data.review.pages>1&&<div className="sn-ads-actions" aria-label={t.page}>
+          <button type="button" disabled={busy||data.review.page===1} onClick={()=>{const r=data.review;if(r)void reviewPage(r.status,r.page-1);}}>{t.previous}</button>
+          <span>{t.page} {number(data.review.page)} / {number(data.review.pages)}</span>
+          <button type="button" disabled={busy||data.review.page===data.review.pages} onClick={()=>{const r=data.review;if(r)void reviewPage(r.status,r.page+1);}}>{t.next}</button>
+        </div>}
       </section>}
     </>}
   </section>;

@@ -373,7 +373,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     async def session(request: Request):
         row = authenticated(request)
         return {'name': row['name'], 'csrf': row['csrf'],
-                **({'ads_pilot': True} if ads and ads.member(row['subject']) else {})}
+                **({'ads_pilot': True, 'ads_opted_in': await asyncio.to_thread(ads.opted_in, row['subject'])}
+                   if ads and ads.member(row['subject']) else {})}
 
     async def gateway_get(path, row):
         try:
@@ -492,7 +493,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 raise HTTPException(429 if code == 429 else 503, 'Free Chat is temporarily unavailable.')
             result = {'text': data['text'], 'usage': data['usage'], 'charge_irt': 0, 'request_id': body.request_id}
             store.finish_call(row['subject'], body, data['text'], result, sources)
-            if ads:
+            # The installed Electron client's navigation allowlist does not open advertiser URLs.
+            if ads and not re.search(r'\bElectron/', request.headers.get('user-agent', ''), re.IGNORECASE):
                 try:
                     card = await asyncio.to_thread(ads.offer, row['subject'], body.conversation_id, body.request_id, body.message)
                 except sqlite3.Error:

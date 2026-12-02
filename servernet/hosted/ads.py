@@ -14,15 +14,17 @@ from datetime import datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator, model_validator
 
 MIN_BID = 1000
 MAX_BUDGET = 1_000_000_000
 RECEIPT_TTL = 20 * 60
+REVIEW_PAGE_SIZE = 50
 TEHRAN = ZoneInfo('Asia/Tehran')
 Identifier = Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{32}$')]
 Topic = Literal['hosting', 'gpu', 'studio', 'automation']
+ReviewStatus = Literal['pending', 'approved']
 
 
 def clean_text(value: str) -> str:
@@ -232,8 +234,15 @@ class Ads:
     def campaign_record(row):
         return {k: row[k] for k in ('id', 'name', 'daily_irt', 'total_irt', 'starts', 'ends', 'enabled')}
 
-    def overview(self, owner):
+    def opted_in(self, owner):
         with self.store.connect() as db:
+            pref = db.execute('SELECT opted_in FROM studio_ad_audience WHERE owner=?', (owner,)).fetchone()
+        return bool(pref and pref[0])
+
+    def overview(self, owner, review_status='pending', review_page=1):
+        reviewer = self.reviewer(owner)
+        with self.store.connect() as db:
+            db.execute('BEGIN')
             campaigns = [self.campaign_record(c) for c in db.execute(
                 'SELECT * FROM studio_ad_campaigns WHERE owner=? ORDER BY created DESC,id', (owner,))]
             ads = [self.ad_record(a) for a in db.execute('''SELECT a.*,
@@ -242,11 +251,19 @@ class Ads:
                 FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
                 LEFT JOIN studio_ad_daily d ON d.ad=a.id WHERE c.owner=? GROUP BY a.id ORDER BY a.id''', (owner,))]
             pref = db.execute('SELECT opted_in FROM studio_ad_audience WHERE owner=?', (owner,)).fetchone()
-            pending = [self.ad_record(a) for a in db.execute('''SELECT a.*, c.name AS campaign_name
-                FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
-                WHERE a.status IN ('pending','approved') AND c.owner<>?
-                ORDER BY (a.status='pending') DESC,c.created,a.id LIMIT 100''', (owner,))] if self.reviewer(owner) else []
-        return {'campaigns': campaigns, 'ads': ads, 'can_review': self.reviewer(owner), 'pending': pending,
+            review = None
+            if reviewer:
+                source = ''' FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
+                    WHERE a.status=? AND c.owner<>?'''
+                params = (review_status, owner)
+                total = db.execute('SELECT COUNT(*)' + source, params).fetchone()[0]
+                pages = max(1, (total + REVIEW_PAGE_SIZE - 1) // REVIEW_PAGE_SIZE)
+                page = min(review_page, pages)
+                rows = db.execute('SELECT a.*,c.name AS campaign_name' + source +
+                                  ' ORDER BY c.created,a.id LIMIT ? OFFSET ?',
+                                  (*params, REVIEW_PAGE_SIZE, (page - 1) * REVIEW_PAGE_SIZE))
+                review = {'items': [self.ad_record(a) for a in rows], 'status': review_status, 'page': page, 'pages': pages}
+        return {'campaigns': campaigns, 'ads': ads, 'review': review,
                 'opted_in': bool(pref and pref[0]), 'topics': {t: [p for p, topic in CONTEXTS.items() if topic == t]
                                                               for t in ('hosting', 'gpu', 'studio', 'automation')}}
 
@@ -308,8 +325,12 @@ class Ads:
 
     def opt_in(self, owner, enabled):
         with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
             db.execute('INSERT INTO studio_ad_audience VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET opted_in=excluded.opted_in',
                        (owner, enabled))
+            if not enabled:
+                day = self.day(int(time.time()))
+                db.execute('UPDATE studio_ad_receipts SET expiry=0 WHERE day=? AND viewer=?', (day, self.viewer(owner, day)))
 
     def eligible(self, row, owner, now):
         return (row['owner'] != owner and row['enabled'] and row['campaign_on'] and row['status'] == 'approved'
@@ -411,8 +432,9 @@ def install_ads(app, settings, store, authenticated):
         return subject
 
     @app.get('/api/ads')
-    def overview(request: Request):
-        return ads.overview(owner(request))
+    def overview(request: Request, review_status: ReviewStatus = 'pending',
+                 review_page: Annotated[int, Query(ge=1, le=10000)] = 1):
+        return ads.overview(owner(request), review_status, review_page)
 
     @app.post('/api/ads/campaigns', status_code=201)
     def campaign(request: Request, body: CampaignInput):
