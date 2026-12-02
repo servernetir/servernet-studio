@@ -67,13 +67,21 @@ export function SponsorCard({ad, locale, csrf}: {ad:Sponsor; locale:Locale; csrf
   }
   useEffect(()=>{
     if (!node.current || !('IntersectionObserver' in window) || hidden) return;
-    const observer = new IntersectionObserver(entries=>{
-      if (entries.some(entry=>entry.isIntersecting && entry.intersectionRatio>=0.5) && document.visibilityState==='visible') {
-        record('impression'); observer.disconnect();
+    let intersects=false, counted=false;
+    function checkVisibility() {
+      if (!counted && intersects && document.visibilityState==='visible') {
+        counted=true;
+        record('impression');
       }
+    }
+    const observer = new IntersectionObserver(entries=>{
+      const current=entries.at(-1);
+      if(current) intersects=current.isIntersecting && current.intersectionRatio>=0.5;
+      checkVisibility();
     }, {threshold:0.5});
     observer.observe(node.current);
-    return ()=>observer.disconnect();
+    document.addEventListener('visibilitychange',checkVisibility);
+    return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',checkVisibility);};
   },[ad.receipt, csrf, hidden]);
   if (hidden) return null;
   return <aside ref={node} className="sn-sponsor" aria-label={t.disclosure}>

@@ -248,3 +248,22 @@ def test_reviewer_can_revoke_an_approval_beyond_the_first_100(pilot):
     review(manager,ad,decision='rejected',note='Revoked from the last page')
     last = manager.get('/api/ads?review_status=approved&review_page=3').json()['review']
     assert len(last['items']) == 1 and last['items'][0]['id'] != ad['id']
+
+
+def test_auction_does_not_limit_raw_rows_before_checking_eligibility(pilot):
+    login,_,app = pilot
+    owner, manager, reader = map(login, ('owner','manager','reader'))
+    ad = creative(owner)
+    review(manager, ad)
+    with app.state.store.connect() as db:
+        for advertiser in ('other','reader-2'):
+            for _ in range(17):
+                cid = uuid.uuid4().hex
+                db.execute('INSERT INTO studio_ad_campaigns VALUES (?,?,?,?,?,?,?,?,?)',
+                           (cid,advertiser,'Future pilot',10000,10000,4_102_444_000,None,1,1))
+                for _ in range(15):
+                    db.execute('''INSERT INTO studio_ads SELECT ?,?,sponsor,copy,cta,destination,topic,keywords,
+                        10000,9000,revision,'approved',enabled,note FROM studio_ads WHERE id=?''',
+                               (uuid.uuid4().hex,cid,ad['id']))
+    reader.post('/api/ads/preference',json={'enabled':True})
+    assert chat(reader)[0]['sponsor_card']['copy'] == AD['copy']

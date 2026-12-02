@@ -368,7 +368,12 @@ class Ads:
             if db.execute('SELECT 1 FROM studio_ad_receipts WHERE viewer=? AND (created>? OR request=?)',
                           (viewer, now-180, request)).fetchone():
                 return None
-            rows = db.execute(AD_JOIN + " WHERE a.topic=? AND a.status='approved' AND c.enabled=1 AND a.enabled=1 ORDER BY a.max_cpc_irt DESC,a.id LIMIT 500", (topic,))
+            # A limit on raw rows would allow inactive, unavailable or same-owner
+            # high bidders to hide eligible ads. Iterate the ordered cursor until
+            # two different eligible owners are found. Inventory is quota-bounded.
+            rows = db.execute(AD_JOIN + ''' WHERE a.topic=? AND a.status='approved' AND c.enabled=1 AND a.enabled=1
+                AND c.owner<>? AND (c.starts IS NULL OR c.starts<=?) AND (c.ends IS NULL OR c.ends>?)
+                ORDER BY a.max_cpc_irt DESC,a.id''', (topic, owner, now, now))
             candidates = []
             for ad in rows:
                 if ((not candidates or ad['owner'] != candidates[0]['owner']) and self.eligible(ad, owner, now)
