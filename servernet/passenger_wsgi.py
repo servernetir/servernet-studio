@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Set Passenger's app root to this directory and Python to its private venv."""
+
 import atexit
 import sys
 from pathlib import Path

@@ -1174,7 +1174,12 @@ def _with_max_completion_tokens(body: dict[str, Any]) -> dict[str, Any]:
 
 @contextlib.asynccontextmanager
 async def _stream_post_with_compat_fallbacks(
-    http: httpx.AsyncClient, url: str, body: dict[str, Any], *, allow_compat_fallbacks: bool = True, **kwargs
+    http: httpx.AsyncClient,
+    url: str,
+    body: dict[str, Any],
+    *,
+    allow_compat_fallbacks: bool = True,
+    **kwargs,
 ):
     """Resend on a refused `max_tokens` or `json_object` before yielding; each rewrite removes its own trigger,
     so each field changes at most once."""
@@ -7355,7 +7360,11 @@ class ExternalProviderClient:
             headers = headers,
             timeout = self._timeout,
         )
-        if self.provider_type != "servernet" and "max_tokens" in body and _rejects_max_tokens(response.status_code, response.text):
+        if (
+            self.provider_type != "servernet"
+            and "max_tokens" in body
+            and _rejects_max_tokens(response.status_code, response.text)
+        ):
             response = await _client().post(
                 url,
                 json = _with_max_completion_tokens(body),
@@ -7592,9 +7601,11 @@ class ExternalProviderClient:
                 # They cannot be sent to /chat/completions. Missing categories
                 # are also excluded instead of guessing from a model name.
                 models = [
-                    m for m in models
+                    m
+                    for m in models
                     if m.get("category") == "chat"
-                    and isinstance(m.get("id"), str) and m["id"].strip()
+                    and isinstance(m.get("id"), str)
+                    and m["id"].strip()
                 ]
             if self.provider_type == "vercel":
                 # Embedding, image, video and speech models share the list; only `language` ones chat.

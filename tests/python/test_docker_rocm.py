@@ -22,7 +22,7 @@ _WORKFLOW = os.path.join(_REPO, ".github", "workflows", "docker-publish-rocm.yml
 _STUDIO_LAUNCH = os.path.join(_DOCKER, "studio_launch_rocm.sh")
 _STUDIO_DOCKERFILE = os.path.join(_DOCKER, "Dockerfile.studio-rocm")
 _HUB_PAGE = os.path.join(_DOCKER, "DOCKERHUB-ROCM.md")
-_README = os.path.join(_REPO, "README.md")
+_README = os.path.join(_REPO, "docs", "upstream", "README.md")
 
 _posix_shell = pytest.mark.skipif(
     os.name != "posix" or shutil.which("bash") is None,

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2023-present Daniel Han-Chen & the Unsloth team. All rights reserved.
+# Offload guard: Daniel Han-Chen, Michael Han-Chen & the Unsloth team;
+# unsloth_zoo/dataset_num_proc.py at 5cc723bcd19bb822b2826a202e43ce7784848cb4.
 
 """Fallback copy of the ``dataset_num_proc`` policy for ``Dataset.map()``. ``unsloth_zoo.dataset_num_proc`` is the source of truth, since generated trainer source must not import back into the package that generated it; every caller tries the zoo first, so this copy exists only so that upgrading unsloth alone still fixes the bug. ``test_the_two_copies_have_not_drifted`` keeps the two in step, and this file can go once the zoo floor guarantees the module. It replaces four drifted copies of the heuristic (generated source in ``unsloth/models/rl.py``, plus ``unsloth_zoo.dataset_utils``), two of them wrong in ways that produced https://github.com/unslothai/unsloth/issues/2693: they asked ``multiprocessing.get_start_method()`` about forking while ``Dataset.map`` imports ``Pool`` from ``multiprocess`` (the dill fork), which keeps its own default context, and they used ``1`` as the "disable multiprocessing" sentinel, but ``datasets`` >= 4.1 (Unsloth pins 4.3.0) pools for any ``num_proc >= 1``, so only ``None`` is in-process on every supported version."""
 
@@ -97,7 +99,25 @@ def _workers_unusable_reason() -> Optional[str]:
         return f"this process uses the {start_method!r} start method"
     if sys.platform == "darwin":
         return "'multiprocess' forks on macOS, which CPython documents as unsafe there (bpo-33725)"
-    return None
+    return _offload_reason()
+
+
+def _offload_reason() -> Optional[str]:
+    """Keep page-locked offloaded model layers out of forked dataset workers.
+
+    Match the pinned zoo policy without importing its GPU-dependent block_swap module.
+    """
+    module = sys.modules.get("unsloth_zoo.block_swap")
+    probe = getattr(module, "offload_active", None)
+    if probe is None:
+        return None
+    try:
+        active = bool(probe())
+    except Exception:
+        return None
+    if not active:
+        return None
+    return "offload_layers holds model layers page-locked in host RAM, which every forked worker would copy"
 
 
 def _cgroup_cpu_quota() -> Optional[float]:

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "commit": "3b66d023b91195f294c24eb151090c7c8d95c4e9",
+  "source_before": "https://github.com/servernetir/servernet-studio/tree/36f904dfd8814b2631cc10f43475d915ae0e5ad6",
+  "wrapper_sha256": "ea761de890effeeb5e8b7c417e9f67338d5a4233a408876f88d017c8e547fbe2",
+  "files": [
+    {
+      "path": "hosted/app.py",
+      "before": "f4c95f431eb3cf0dd3da500840af0612a761f9b4ffc5ad5f7df292fc98d1d2dc",
+      "after": "da4bf4167c0d063beb1a723724c9d60db150f90a50dd345bed4963cba6847888"
+    },
+    {
+      "path": "hosted/config.py",
+      "before": "aac1ba8fcd13e52b4e2be049b6ce93a29fc3b53f88bf23568aeffd783a0c863b",
+      "after": "773d629e6b79c9514c19a67fa2abed122e73e0156dd5b365c75f233ddad2fa71"
+    },
+    {
+      "path": "hosted/connectors.py",
+      "before": "dccd0a94846353b8b97a0be54165c5b27c5170d7d079002e54f2e619d84250d0",
+      "after": "e43728911cb5525305ec8df3786d77d74a69bd16b9992063d3d6983dea787c7f"
+    },
+    {
+      "path": "hosted/desktop.py",
+      "before": "a2661153396bfdac41b5124c79cf895e80b9e86921b67412f6fa15e5d0f18dee",
+      "after": "b33399dbdf42c998e56d7b2f23b89933157506a1f3612075466083f0e201bbb4"
+    },
+    {
+      "path": "hosted/gmail.py",
+      "before": "dc83d43e93c2682227e129197f99f433df4c489f12458bc693e275108e5324cf",
+      "after": "b5be0b449176eaf8ce2d61c6654fb19c5ba3d249e18bea43443790553c4b8e10"
+    },
+    {
+      "path": "hosted/media.py",
+      "before": "4a3c1e76bc40e05a775d1d949bcd4cbcd4a2d4ce16a9a22673aae25060487ac6",
+      "after": "b0528ce7319515c087d3a937a7d481654da65a07b0f5d3c461b9af2dd6db80ad"
+    },
+    {
+      "path": "hosted/passenger.py",
+      "before": "a6045b4d92fd7b0950cf74e7571d5a1edc597782381f0af08e00ea903f398a57",
+      "after": "bdbc56423edb939d458ac3943542666679f6f6ef5dc51d9757fb7d1d32f1226e"
+    },
+    {
+      "path": "hosted/projects.py",
+      "before": "4d9f43487852e6b351798b806479ce5da3caa1872a2538e1efa8be53086c4835",
+      "after": "8ac253a06bd0f88857cda7051f061b5e3faafb398c3bc74df973b9ad225ce3d4"
+    }
+  ]
+}

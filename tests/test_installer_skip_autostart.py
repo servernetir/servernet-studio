@@ -15,7 +15,7 @@ from unsloth_pwsh_runner import run_pwsh
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INSTALL_SH = REPO_ROOT / "install.sh"
 INSTALL_PS1 = REPO_ROOT / "install.ps1"
-README = REPO_ROOT / "README.md"
+README = REPO_ROOT / "docs" / "upstream" / "README.md"
 
 TRUTHY_VALUES = ("1", "true", "TRUE", "yes", "YES", "on", "ON")
 FALSEY_VALUES = ("", "0", "false", "no", "off", "anything-else")
@@ -146,6 +146,7 @@ def test_windows_installer_invalid_package_fails():
 
 
 def test_skip_autostart_is_documented_for_all_installers():
+    assert "docs/upstream/README.md" in (REPO_ROOT / "README.md").read_text(encoding = "utf-8")
     readme = README.read_text(encoding = "utf-8")
     assert "UNSLOTH_SKIP_AUTOSTART=1 sh" in readme
     assert "$env:UNSLOTH_SKIP_AUTOSTART=1" in readme

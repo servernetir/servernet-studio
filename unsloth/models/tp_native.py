@@ -2844,18 +2844,23 @@ def _peft_state_dict(model, **kwargs):
     # Wrappers (zoo's expert factor swap) return new tensors the id match cannot find; save_pretrained converts.
     get_peft_model_state_dict = inspect.unwrap(get_peft_model_state_dict)
     raw = model.state_dict(keep_vars = True)
+    # PEFT 0.22 gathers DTensors during selection, replacing their identities. Select on
+    # local views instead; only the selected original DTensors are gathered below.
+    selection = {
+        key: value.to_local() if _is_dtensor(value) else value for key, value in raw.items()
+    }
     adapters = kwargs.get("selected_adapters") or list(model.peft_config)
-    known = {id(value) for value in raw.values()}
+    known = {id(value) for value in selection.values()}
     wanted, unmapped = set(), 0
     for adapter in adapters:
         selected = get_peft_model_state_dict(
             model,
-            state_dict = raw,
+            state_dict = selection,
             adapter_name = adapter,
             save_embedding_layers = kwargs.get("save_embedding_layers", "auto"),
         )
         wanted.update(id(value) for value in selected.values())
-        unmapped += sum(_is_dtensor(v) and id(v) not in known for v in selected.values())
+        unmapped += sum(id(v) not in known for v in selected.values())
     if unmapped:
         raise RuntimeError(
             "Unsloth: PEFT selected tensor parallel tensors that are not in the model state dict; "
@@ -2866,7 +2871,7 @@ def _peft_state_dict(model, **kwargs):
     with torch.no_grad():
         for key, value in raw.items():
             if _is_dtensor(value):
-                if id(value) in wanted:
+                if id(selection[key]) in wanted:
                     state[key] = _full(value, value, layouts.get(id(value))).detach()
             else:
                 state[key] = value.detach()

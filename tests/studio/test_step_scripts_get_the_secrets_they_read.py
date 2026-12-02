@@ -91,6 +91,34 @@ _DELIBERATELY_BLANK = {
 }
 _INDEXED = re.compile(r"secrets\[\s*([^\]]+?)\s*\]")
 
+# The ServerNet client uses its own signing identities, separate from upstream.
+# Pin complete, file-scoped expressions: neither a new alias nor a swapped OS
+# credential is permitted by a general exception.
+_SCOPED_SECRET_EXPRESSIONS = {
+    (
+        "servernet-desktop.yml",
+        "CSC_LINK",
+    ): "runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_LINK || secrets.SERVERNET_WIN_CSC_LINK",
+    (
+        "servernet-desktop.yml",
+        "CSC_KEY_PASSWORD",
+    ): "runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_PASSWORD || secrets.SERVERNET_WIN_CSC_PASSWORD",
+    ("servernet-desktop.yml", "APPLE_ID"): "secrets.SERVERNET_APPLE_ID",
+    (
+        "servernet-desktop.yml",
+        "APPLE_APP_SPECIFIC_PASSWORD",
+    ): "secrets.SERVERNET_APPLE_APP_PASSWORD",
+    ("servernet-desktop.yml", "APPLE_TEAM_ID"): "secrets.SERVERNET_APPLE_TEAM_ID",
+    (
+        "servernet-signing-readiness.yml",
+        "WINDOWS_CONFIGURED",
+    ): "secrets.SERVERNET_WIN_CSC_LINK != '' && secrets.SERVERNET_WIN_CSC_PASSWORD != '' && vars.SERVERNET_WINDOWS_PUBLISHER != ''",
+    (
+        "servernet-signing-readiness.yml",
+        "MAC_CONFIGURED",
+    ): "secrets.SERVERNET_MAC_CSC_LINK != '' && secrets.SERVERNET_MAC_CSC_PASSWORD != '' && secrets.SERVERNET_APPLE_ID != '' && secrets.SERVERNET_APPLE_APP_PASSWORD != '' && secrets.SERVERNET_APPLE_TEAM_ID != ''",
+}
+
 
 def _secret_backed_names() -> frozenset[str]:
     """Names secret-backed in any workflow, so a file that lost its only mapping is still checked."""
@@ -254,6 +282,12 @@ def _allowed_shapes(key: str) -> set[str]:
 
 
 def _check_mapping(key, value, job, name, wrong):
+    scoped = _SCOPED_SECRET_EXPRESSIONS.get((name, key))
+    if scoped is not None:
+        whole = _WHOLE_EXPRESSION.fullmatch(value) if isinstance(value, str) else None
+        if whole is None or " ".join(whole.group(1).split()) != scoped:
+            wrong.append(f"{name}: {key} does not match its reviewed signing expression")
+        return
     before = len(wrong)
     _check_source(key, value, job, name, wrong)
     known = key in _SECRET_FOR or key in _INDEXED_FOR
@@ -337,6 +371,24 @@ def test_a_misspelled_or_swapped_secret_is_caught():
     assert _misdrawn(doc("${{ secrets.HF_TOKEN }}"), "w") == [
         "w: DOCKER_API_KEY draws on ['HF_TOKEN'], not DOCKER_API_KEY"
     ]
+
+
+@pytest.mark.parametrize("scope, expression", _SCOPED_SECRET_EXPRESSIONS.items())
+def test_servernet_signing_aliases_are_exact_and_file_scoped(scope, expression):
+    filename, key = scope
+
+    def doc(value):
+        return {"jobs": {"j": {"steps": [{"env": {key: value}}]}}}
+
+    mapped = "${{ " + expression + " }}"
+    assert _misdrawn(doc(mapped), filename) == []
+    assert _misdrawn(doc(mapped.replace("secrets.SERVERNET_", "secrets.WRONG_")), filename)
+    assert _misdrawn(doc(""), filename)
+    assert _misdrawn(doc(None), filename)
+    assert _misdrawn(doc("prefix-" + mapped), filename)
+    assert _misdrawn(doc(mapped), "another-workflow.yml")
+    if "runner.os" in expression:
+        assert _misdrawn(doc(mapped.replace("'macOS'", "'Windows'")), filename)
 
 
 def test_a_step_reading_the_run_token_must_map_it(tmp_path):
