@@ -216,7 +216,13 @@ export function App() {
         setCsrf(session.csrf);
         setAdsPilot(session.ads_pilot === true);
         setAdsConsent(session.ads_opted_in === true);
-        try{sessionStorage.removeItem('sn.return.ads');}catch{}
+        try{
+          if(sessionStorage.getItem('sn.return.ads')==='1'&&sessionStorage.getItem('sn.return.ads.preview')==='1'&&(!location.hash||location.hash==='#ads')){
+            window.history.replaceState(null,'','/#ads/preview');
+          }
+          sessionStorage.removeItem('sn.return.ads');
+          sessionStorage.removeItem('sn.return.ads.preview');
+        }catch{}
         if(location.pathname==='/ads'&&!location.hash)historyReplaceAds();
         setSigned(true);
         setAccount(wallet);

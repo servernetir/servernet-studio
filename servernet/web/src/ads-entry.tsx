@@ -23,7 +23,7 @@ export function AdsEntry({locale,error}:{locale:Locale;error:string}){
   const t=words[lang],n=(value:number)=>value.toLocaleString(lang);
   const authLang=lang==='fa'||lang==='tr'?lang:'en';
   const login=(method:string)=>'/auth/start?lang='+authLang+'&method='+method;
-  function remember(){try{sessionStorage.setItem('sn.return.ads','1');localStorage.setItem('servernet.studio.language',authLang);}catch{}}
+  function remember(){try{sessionStorage.setItem('sn.return.ads','1');sessionStorage.setItem('sn.return.ads.preview',location.hash==='#ads/preview'?'1':'0');localStorage.setItem('servernet.studio.language',authLang);}catch{}}
   return <main className="sa-entry" dir={['fa','ar'].includes(lang)?'rtl':'ltr'} lang={lang}>
     <header>
       <a href="/" className="sa-brand" dir="ltr"><img src="/servernet.svg" alt=""/>ServerNet <b>Ads</b></a>

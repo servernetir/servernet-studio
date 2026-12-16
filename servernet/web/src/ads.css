@@ -73,12 +73,16 @@ html[data-sign-in-theme=dark] :is(.sn-ads,.sn-sponsor,.sa-offers){--teal:#6deccd
 .jp-actions button:last-child{flex:1}
 .jp-field :focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 
-.sa-preview{display:grid;gap:14px;background:linear-gradient(130deg,var(--tint),var(--surface));border:1px solid var(--line);border-radius:20px;padding:clamp(12px,2vw,22px);margin-top:16px}
-.sa-preview h2{display:flex;align-items:center;gap:9px}
-.sa-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px}
+.sa-inventory{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;background:linear-gradient(130deg,var(--tint),var(--surface));border:1px solid var(--line);border-radius:20px;padding:clamp(12px,2vw,22px);margin-top:16px}
+.sa-inventory h2{display:flex;align-items:center;gap:9px}
+.sa-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:16px}
 .sa-house{display:grid;grid-template-rows:auto 1fr auto auto;gap:11px;background:var(--surface);padding:16px;border:1px solid var(--line);border-radius:16px;min-width:0}
 .sa-house .sn-sponsor{margin:0;width:100%;max-width:none;box-sizing:border-box;box-shadow:none;background:var(--tint);display:flex;flex-direction:column;align-items:flex-start;gap:7px;border-radius:12px}
 .sa-house .sn-ads-row{width:100%}.sa-house .sn-sponsor a{margin-top:auto;flex-wrap:wrap}
 .sa-house summary,.sn-ads-inner summary{color:var(--teal);font-size:13px;cursor:pointer}
 .sa-house details p,.sn-ads-inner details p{margin-block:10px}
 .sa-terms{max-height:180px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;overscroll-behavior:contain}
+.sa-inventory .sa-tools svg,.sa-inventory h2 svg{color:var(--teal);flex-shrink:0}
+.sa-inventory .sa-row b{color:var(--ink)}.sa-house .sn-sponsor p{font-size:14px;color:var(--ink)}
+.sa-house .sn-sponsor a{max-width:100%;box-sizing:border-box}.sa-house .sa-terms{word-break:normal}
+@media(max-width:500px){.sa-house,.sa-house .sn-sponsor{padding:12px}.sa-inventory .sa-row{gap:7px}.sa-inventory h2{font-size:15px}}
