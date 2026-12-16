@@ -16,7 +16,7 @@ export type Account = {
   customer: {name: string};
   wallet: {currency: string; unit: string; available: number; reserved: number};
   ai: {spent_month: number; prompt_tokens_month: number; completion_tokens_month: number};
-  display?: {eur_rate_irt: number | null; native: boolean};
+  display?: {eur_rate_irt: number | null; native: boolean; chatgpt_ads?: boolean};
 };
 export type View = 'chat' | 'models' | 'library' | 'image' | 'video' | 'audio' | 'projects' | 'connectors' | 'ads';
 
@@ -52,6 +52,7 @@ type SidebarProps = {
   busy: boolean;
   withinProject: boolean;
   adsPilot: boolean;
+  hostedWeb?: boolean;
   close: () => void;
   navigate: (view: View) => void;
   fresh: () => void;
@@ -99,6 +100,13 @@ export function WorkspaceSidebar(props: SidebarProps) {
             {navLink('audio', w.audio)}
           </div>
           {navLink('connectors', connectorCopy[locale].heading)}
+          {props.hostedWeb === true && account?.display?.chatgpt_ads === true && (
+            <a className="nav-link" href={consoleUrl('account/studio/chatgpt-ads')} target="_blank" rel="noopener noreferrer">
+              <Megaphone size={17} aria-hidden="true"/>
+              <span>{{fa:'تبلیغ در ChatGPT', en:'Advertise on ChatGPT', tr:'ChatGPT’de reklam ver'}[locale]}</span>
+              <ArrowUpRight size={13} aria-hidden="true"/>
+            </a>
+          )}
           {props.adsPilot && navLink('ads', adsTitle[locale])}
           {props.installControl}
         </nav>

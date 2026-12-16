@@ -596,7 +596,7 @@ export function App() {
   return <div className="workspace">
     <WorkspaceSidebar brand={brand} locale={locale} view={view} open={mobile} collapsed={collapsed} chats={recentChats}
       installControl={<InstallButton locale={locale} state={webInstall} sidebar/>}
-      active={active} account={account} busy={busy} withinProject={Boolean(sidebarProjectId)} adsPilot={adsPilot} close={() => setMobile(false)}
+      active={active} account={account} busy={busy} withinProject={Boolean(sidebarProjectId)} adsPilot={adsPilot} hostedWeb={!desktopAdsUnsupported} close={() => setMobile(false)}
       navigate={target => {if (target === 'chat' && chatProjectId) fresh(); else navigate(target);}}
       fresh={() => fresh(sidebarProjectId)} openChat={open} refreshBalance={refresh} logout={logout}/>
     <button type="button" className="backdrop" data-open={mobile||undefined} tabIndex={mobile ? 0 : -1}
