@@ -28,7 +28,7 @@ def pilot(tmp_path, request):
     settings = Settings(origin='https://studio.servernet.test', client_secret='fake-ads-'+'x'*32,
                         encryption_key=Fernet.generate_key().decode(), database=tmp_path/'studio.db',
                         source_url='https://github.com/servernetir/servernet-studio', testing=True,
-                        ads_members=frozenset({'owner','other','reader','reader-2','reader-3'}) if request.param else frozenset(),
+                        ads_public=request.param == "public", ads_members=frozenset({'owner','other','reader','reader-2','reader-3'}) if request.param else frozenset(),
                         ads_reviewers=frozenset({'manager','owner'}) if request.param else frozenset())
     app = create_app(settings,server)
     browsers = []
@@ -267,3 +267,49 @@ def test_auction_does_not_limit_raw_rows_before_checking_eligibility(pilot):
                                (uuid.uuid4().hex,cid,ad['id']))
     reader.post('/api/ads/preference',json={'enabled':True})
     assert chat(reader)[0]['sponsor_card']['copy'] == AD['copy']
+
+
+@pytest.mark.parametrize('pilot', ['public'], indirect=True)
+def test_public_consent_and_reporting(pilot):
+    login, calls, app = pilot
+    buyer, viewer, manager, stranger = map(login, ('new-business', 'new-reader', 'manager', 'unrelated'))
+    assert buyer.get('/api/ads').json()['daily_cap'] == 200000
+    assert buyer.post('/api/ads/campaigns',json=CAMPAIGN | {'daily_irt':200001,'total_irt':None}).status_code == 422
+    ad = creative(buyer, ad=AD | {'max_cpc_irt':200})
+    review(manager, ad)
+    def browse():
+        return viewer.post('/api/ads/browse', json={'topic':'gpu'}).json()['card']
+    assert not browse()
+    viewer.post('/api/ads/preference',json={'enabled':True})
+    assert viewer.post('/api/ads/browse',json={'topic':'hosting'}).json()['card'] is None
+    assert viewer.post('/api/ads/browse',json={'topic':'gpu','message':'no text'}).status_code == 422
+    receipt = browse()['receipt']
+    assert not browse()
+    for _ in range(2):
+        viewer.post('/api/ads/events', json={'event':'click','receipt':receipt})
+    data = buyer.get('/api/ads').json()
+    assert data['daily']==[dict(day=data['today'],ad=ad['id'],campaign=ad['campaign'],
+                                impressions=1,clicks=1,simulated_irt=200)]
+    assert not stranger.get('/api/ads').json()['daily']
+    assert not calls
+    with app.state.store.connect() as db:
+        db.execute('UPDATE studio_ad_daily SET simulated_irt=200000 WHERE ad=?',(ad['id'],))
+    stranger.post('/api/ads/preference',json={'enabled':True})
+    assert stranger.post('/api/ads/browse',json={'topic':'gpu'}).json()['card'] is None
+
+
+@pytest.mark.parametrize('pilot', ['public'], indirect=True)
+def test_public_fixed_price_racing_clicks(pilot):
+    login, _, _ = pilot
+    buyer, first, second, manager = map(login, ('new-business','first','second','manager'))
+    ad = creative(buyer, CAMPAIGN|{'daily_irt':200,'total_irt':200}, AD|{'max_cpc_irt':200})
+    review(manager, ad)
+    receipts=[]
+    for reader in [first,second]:
+        reader.post('/api/ads/preference',json={'enabled':True})
+        receipts.append(reader.post('/api/ads/browse',json={'topic':'gpu'}).json()['card']['receipt'])
+    with ThreadPoolExecutor(2) as pool:
+        jobs = [pool.submit(b.post, '/api/ads/events',json={'receipt':r,'event':'click'})
+                for b,r in zip((first,second), receipts)]
+        assert all(j.result().status_code==204 for j in jobs)
+    assert buyer.get('/api/ads').json()['daily'][0]['simulated_irt']==200

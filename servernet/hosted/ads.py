@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 ServerNet contributors
-"""Invite-only, non-billable ServerNet Ads pilot. No wallet or provider access."""
+"""Non-billable ServerNet Ads pilot. No wallet or provider access."""
 from __future__ import annotations
 
 import hashlib
@@ -10,14 +10,16 @@ import re
 import secrets
 import time
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator, model_validator
 
-MIN_BID = 1000
+FIXED_CPC = 200
+PUBLIC_DAILY = 200_000
+MIN_BID = FIXED_CPC
 MAX_BUDGET = 1_000_000_000
 RECEIPT_TTL = 20 * 60
 REVIEW_PAGE_SIZE = 50
@@ -147,6 +149,10 @@ class ReviewInput(Input):
         return self
 
 
+class BrowseInput(Input):
+    topic: Topic
+
+
 class EventInput(Input):
     receipt: Identifier
     event: Literal['impression', 'click']
@@ -204,7 +210,7 @@ class Ads:
         return hmac.new(self.settings.client_secret.encode(), f'ads-preview:{day}:{owner}'.encode(), hashlib.sha256).hexdigest()
 
     def member(self, subject):
-        return subject in self.settings.ads_members or self.reviewer(subject)
+        return self.settings.ads_public or subject in self.settings.ads_members or self.reviewer(subject)
 
     def reviewer(self, subject):
         return subject in self.settings.ads_reviewers
@@ -251,6 +257,10 @@ class Ads:
                 FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
                 LEFT JOIN studio_ad_daily d ON d.ad=a.id WHERE c.owner=? GROUP BY a.id ORDER BY a.id''', (owner,))]
             pref = db.execute('SELECT opted_in FROM studio_ad_audience WHERE owner=?', (owner,)).fetchone()
+            today = datetime.now(TEHRAN).date()
+            daily = [dict(r) for r in db.execute('''SELECT d.* FROM studio_ad_daily d
+                JOIN studio_ad_campaigns c ON c.id=d.campaign WHERE c.owner=? AND d.day>=?
+                ORDER BY d.day,d.ad''', (owner, (today-timedelta(days=365)).isoformat()))]
             review = None
             if reviewer:
                 source = ''' FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
@@ -263,13 +273,17 @@ class Ads:
                                   ' ORDER BY c.created,a.id LIMIT ? OFFSET ?',
                                   (*params, REVIEW_PAGE_SIZE, (page - 1) * REVIEW_PAGE_SIZE))
                 review = {'items': [self.ad_record(a) for a in rows], 'status': review_status, 'page': page, 'pages': pages}
-        return {'campaigns': campaigns, 'ads': ads, 'review': review,
+        return {'daily': daily, 'today': today.isoformat(), 'cpc': FIXED_CPC if self.settings.ads_public else None,
+                'daily_cap': PUBLIC_DAILY if self.settings.ads_public else MAX_BUDGET,
+                'campaigns': campaigns, 'ads': ads, 'review': review,
                 'opted_in': bool(pref and pref[0]), 'topics': {t: [p for p, topic in CONTEXTS.items() if topic == t]
                                                               for t in ('hosting', 'gpu', 'studio', 'automation')}}
 
     def campaign(self, owner, body, id=None):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
+            if self.settings.ads_public and body.daily_irt > PUBLIC_DAILY:
+                raise HTTPException(422, 'Daily cap exceeded.')
             fields = (body.name, body.daily_irt, body.total_irt, body.starts, body.ends, body.enabled)
             if id is None:
                 if db.execute('SELECT COUNT(*) FROM studio_ad_campaigns WHERE owner=?', (owner,)).fetchone()[0] >= 25:
@@ -278,6 +292,7 @@ class Ads:
                 db.execute('INSERT INTO studio_ad_campaigns VALUES (?,?,?,?,?,?,?,?,?)', (id, owner, *fields, int(time.time())))
             else:
                 self.owned_campaign(db, owner, id)
+                db.execute('DELETE FROM studio_ad_receipts WHERE ad IN (SELECT id FROM studio_ads WHERE campaign=?)', (id,))
                 db.execute('UPDATE studio_ad_campaigns SET name=?,daily_irt=?,total_irt=?,starts=?,ends=?,enabled=? WHERE id=?', (*fields, id))
             return self.campaign_record(self.owned_campaign(db, owner, id))
 
@@ -288,6 +303,8 @@ class Ads:
                 current = self.owned_ad(db, owner, id)
                 campaign_id = current['campaign']
             self.owned_campaign(db, owner, campaign_id)
+            if self.settings.ads_public and (body.max_cpc_irt != FIXED_CPC or body.daily_irt > PUBLIC_DAILY):
+                raise HTTPException(422, 'Use the fixed rate and daily cap.')
             fields = (body.sponsor, body.ad_text, body.cta, body.destination, body.topic,
                       json.dumps(body.keywords), body.daily_irt, body.max_cpc_irt)
             if id is None:
@@ -304,6 +321,7 @@ class Ads:
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             self.owned_ad(db, owner, id)
+            db.execute('DELETE FROM studio_ad_receipts WHERE ad=?', (id,))
             db.execute('UPDATE studio_ads SET enabled=? WHERE id=?', (enabled, id))
 
     def review(self, reviewer, id, body):
@@ -337,8 +355,13 @@ class Ads:
                 and self.member(row['owner'])
                 and (row['starts'] is None or row['starts'] <= now) and (row['ends'] is None or row['ends'] > now))
 
-    @staticmethod
-    def affordable(db, row, day, price):
+    def affordable(self, db, row, day, price):
+        if self.settings.ads_public:
+            spent = db.execute('''SELECT COALESCE(SUM(d.simulated_irt),0) FROM studio_ad_daily d
+                JOIN studio_ad_campaigns c ON c.id=d.campaign WHERE c.owner=? AND d.day=?''',
+                (row['owner'], day)).fetchone()[0]
+            if spent + price > PUBLIC_DAILY or price != FIXED_CPC:
+                return False
         spend = db.execute('''SELECT COALESCE(SUM(simulated_irt),0),
             COALESCE(SUM(CASE WHEN day=? THEN simulated_irt END),0),
             COALESCE(SUM(CASE WHEN day=? AND ad=? THEN simulated_irt END),0)
@@ -353,6 +376,9 @@ class Ads:
         topic = CONTEXTS.get(context)
         if not topic:
             return None
+        return self.select(owner, topic, request_id, conversation, context)
+
+    def select(self, owner, topic, request_id, conversation=None, context=None):
         now = int(time.time())
         day = self.day(now)
         viewer = self.viewer(owner, day)
@@ -361,7 +387,7 @@ class Ads:
             db.execute('PRAGMA busy_timeout=200')
             db.execute('BEGIN IMMEDIATE')
             pref = db.execute('SELECT opted_in FROM studio_ad_audience WHERE owner=?', (owner,)).fetchone()
-            if not pref or not pref[0] or self.store.projects.conversation_project(db, owner, conversation):
+            if not pref or not pref[0] or (conversation and self.store.projects.conversation_project(db, owner, conversation)):
                 return None
             db.execute('DELETE FROM studio_ad_receipts WHERE expiry<=?', (now,))
             db.execute('DELETE FROM studio_ad_clicks WHERE day<?', (day,))
@@ -373,19 +399,20 @@ class Ads:
             # two different eligible owners are found. Inventory is quota-bounded.
             rows = db.execute(AD_JOIN + ''' WHERE a.topic=? AND a.status='approved' AND c.enabled=1 AND a.enabled=1
                 AND c.owner<>? AND (c.starts IS NULL OR c.starts<=?) AND (c.ends IS NULL OR c.ends>?)
-                ORDER BY a.max_cpc_irt DESC,a.id''', (topic, owner, now, now))
+                AND NOT EXISTS (SELECT 1 FROM studio_ad_clicks x WHERE x.viewer=? AND x.day=? AND x.ad=a.id)
+                ORDER BY a.max_cpc_irt DESC,random()''', (topic, owner, now, now, viewer, day))
             candidates = []
             for ad in rows:
                 if ((not candidates or ad['owner'] != candidates[0]['owner']) and self.eligible(ad, owner, now)
-                        and any(f' {k} ' in f' {context} ' for k in json.loads(ad['keywords']))
+                        and (not context or any(f' {k} ' in f' {context} ' for k in json.loads(ad['keywords'])))
                         and self.affordable(db, ad, day, ad['max_cpc_irt'])):
                     candidates.append(ad)
-                    if len(candidates) == 2:
+                    if self.settings.ads_public or len(candidates) == 2:
                         break
             if not candidates:
                 return None
             winner = candidates[0]
-            price = candidates[1]['max_cpc_irt'] if len(candidates) == 2 else MIN_BID
+            price = FIXED_CPC if self.settings.ads_public else (candidates[1]['max_cpc_irt'] if len(candidates) == 2 else 1000)
             receipt = secrets.token_hex(16)
             db.execute('INSERT INTO studio_ad_receipts(id,viewer,request,day,ad,revision,simulated_irt,created,expiry) VALUES(?,?,?,?,?,?,?,?,?)',
                        (receipt, viewer, request, day, winner['id'], winner['revision'], price, now, now+RECEIPT_TTL))
@@ -426,7 +453,7 @@ AD_JOIN = '''SELECT a.*,c.owner,c.enabled AS campaign_on,c.starts,c.ends,c.total
 
 
 def install_ads(app, settings, store, authenticated):
-    if not settings.ads_members or not settings.ads_reviewers:
+    if not (settings.ads_members or settings.ads_public) or not settings.ads_reviewers:
         return None
     ads = Ads(store, settings)
 
@@ -468,6 +495,13 @@ def install_ads(app, settings, store, authenticated):
     @app.post('/api/ads/preference', status_code=204)
     def preference(request: Request, body: EnabledInput):
         ads.opt_in(owner(request, True), body.enabled)
+
+    @app.post('/api/ads/browse')
+    def browse(request: Request, body: BrowseInput):
+        subject = owner(request, True)
+        if not settings.ads_public or re.search(r'\bElectron/', request.headers.get('user-agent', ''), re.I):
+            raise HTTPException(404)
+        return {'card': ads.select(subject, body.topic, secrets.token_hex(16))}
 
     @app.post('/api/ads/events', status_code=204)
     def events(request: Request, body: EventInput):
