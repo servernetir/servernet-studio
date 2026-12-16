@@ -10,7 +10,8 @@ import {ImageAttachment, ImageAttachmentPreview, MediaComposer, MediaResult, Thi
 import {inferenceCopy} from './inference-copy';
 import {connectorCopy} from './connector-copy';
 import {ConnectedServices} from './connectors';
-import {AdsPanel, SponsorCard, adsTitle, type Sponsor} from './ads';
+import {AdsEntry} from './ads-entry';
+import {Offers, AdsPanel, SponsorCard, adsTitle, type Sponsor} from './ads';
 import {projectCopy} from './project-copy';
 import {ModelPicker} from './model-picker';
 import {InstallButton, InstallDialog, useWebInstall} from './install';
@@ -39,6 +40,7 @@ class ApiError extends Error {
   constructor(public status: number) { super('ServerNet request failed'); }
 }
 
+function historyReplaceAds(){window.history.replaceState(null,'','/#ads');}
 export function App() {
   const webInstall = useWebInstall();
   const [locale, setLocale] = useState<Locale>(() => {
@@ -46,7 +48,11 @@ export function App() {
     return saved === 'fa' || saved === 'tr' ? saved : 'en';
   });
   const [theme, setTheme] = useState<Theme>(() => readPreference(THEME_KEY) === 'light' ? 'light' : 'dark');
-  const [view, setView] = useState(viewFromHash);
+  const [view, setView] = useState<View>(() => {
+    if(location.pathname==='/ads'&&!location.hash)return 'ads';
+    try{if(!location.hash&&sessionStorage.getItem('sn.return.ads')==='1')return 'ads';}catch{}
+    return viewFromHash();
+  });
   const [projectPageId, setProjectPageId] = useState(projectIdFromHash);
   const [chatProjectId, setChatProjectId] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectsState>({status: 'loading'});
@@ -208,6 +214,8 @@ export function App() {
         setCsrf(session.csrf);
         setAdsPilot(session.ads_pilot === true);
         setAdsConsent(session.ads_opted_in === true);
+        try{sessionStorage.removeItem('sn.return.ads');}catch{}
+        if(location.pathname==='/ads'&&!location.hash)historyReplaceAds();
         setSigned(true);
         setAccount(wallet);
         setModels(activeModels);
@@ -538,6 +546,7 @@ export function App() {
 
   if (!ready) return <div className="loading"><img src="/servernet.svg" alt="ServerNet"/>{t.loading}</div>;
   if (!signed) {
+    if(view==='ads')return <AdsEntry locale={locale} error={error||''}/>;
     const loginUrl = (method: string) => '/auth/start?' + new URLSearchParams({lang: locale, method, theme});
     return <main className="login-page">
       <nav>
@@ -565,7 +574,7 @@ export function App() {
           <InstallButton locale={locale} state={webInstall}/>
         </section>
       </div>
-      <footer><span>ServerNet Studio</span><a href="/legal">{t.legal}</a></footer>
+      <footer><a href={'/ads?lang='+locale}>{adsTitle[locale]}</a><a href="/legal">{t.legal}</a></footer>
       <InstallDialog locale={locale} state={webInstall}/>
     </main>;
   }
@@ -606,7 +615,7 @@ export function App() {
       </header>
       {view === 'library' ? <ConversationLibrary locale={locale} chats={chats} busy={busy} open={open}/>
         : view === 'connectors' ? <ConnectedServices locale={locale} csrf={csrf} useInChat={!busy && !pending ? useConnectionResult : undefined}/>
-        : view === 'ads' ? adsPilot ? <AdsPanel locale={locale} csrf={csrf} desktop={desktopAdsUnsupported} onPreference={applyAdsConsent}/> : <div className="notice">{t.error}</div>
+        : view === 'ads' ? adsPilot ? <AdsPanel balance={account?.wallet.available} locale={locale} csrf={csrf} desktop={desktopAdsUnsupported} onPreference={applyAdsConsent}/> : <div className="notice">{t.error}</div>
         : view === 'projects' ? pageProject
           ? <ProjectFolder key={pageProject.id} locale={locale} project={pageProject} conversations={currentProjectChats} busy={busy} openChat={open}
             newChat={() => fresh(pageProject.id)} edit={() => setDialog({kind: 'project', project: pageProject})} back={() => navigate('projects')}
@@ -631,6 +640,7 @@ export function App() {
                   <Icon size={18}/><span>{t.ideas[index]}</span><ArrowUpRight size={15}/>
                 </button>)}
               </div>
+              {adsPilot&&!desktopAdsUnsupported&&!chatProjectId&&!active&&<Offers locale={locale} csrf={csrf} enabled={adsConsent} onPreference={applyAdsConsent}/>}
             </div> : <div className="messages">
               {messages.map((message, index) => {
                 const media = message.media;
