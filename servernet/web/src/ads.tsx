@@ -318,10 +318,10 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
         {review&&<button aria-pressed={tab==='review'} onClick={()=>go('review')}><BadgeCheck size={16}/>{t.review}</button>}
         <button aria-pressed={tab==='setup'} onClick={()=>go('setup')}><Settings2 size={16}/>{d.setup}</button>
       </nav>
-      {previews.length>0&&<section className="sa-preview">
+      {previews.length>0&&<section className="sa-inventory" aria-label={t.preview}>
         <div className="sa-row"><h2><Eye size={18}/>{t.preview} · {previews[0].c.name}</h2><small>{t.demo}</small></div>
         <div className="sa-cards">{previews.map(({a,c})=>a&&<div className="sa-house" key={a.id}>
-          <div className="sa-row"><strong>{t.topics[a.topic]}</strong><span className="sa-pill" data-ok={state(c,a)===d.active}>{state(c,a)}</span></div>
+          <div className="sa-row"><strong className="sa-tools"><Megaphone size={16}/>{t.topics[a.topic]}</strong><span className="sa-pill" data-ok={state(c,a)===d.active}>{state(c,a)}</span></div>
           <SponsorCard ad={{...a,receipt:''}} locale={locale} csrf={csrf}/>
           <div className="sa-row"><small>{d.budget} <b>{number(a.daily_irt)} {d.amount}</b></small>
             <small>{t.bidLabel} <b>{number(a.max_cpc_irt)} {d.amount}</b></small></div>
@@ -371,7 +371,7 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
             return <article className="sa-item" key={item.id}>
               <div><div className="sa-tools"><strong dir="auto">{a?a.sponsor:c.name}</strong>{c.house&&<small>{t.house}</small>}<span className="sa-pill" data-ok={st===d.active}>{st}</span></div>
                 {a?<><p dir="auto">{a.copy}</p><small>{c.name} · {t.topics[a.topic]} · <bdi>{new URL(a.destination).hostname}</bdi></small>
-                  {a.note&&<p className="sa-error" dir="auto">{a.note}</p>}</>:<small>{number(ads.filter(v=>v.campaign===c.id).length)} {t.ads} {c.starts&&' · '+time(c.starts)} {c.ends&&' – '+time(c.ends)}</small>}
+                  {a.note&&<p className="sa-error" dir="auto">{a.note}</p>}</>:<small>{number(ads.filter(v=>v.campaign===c.id).length)} {locale==='fa'?d.ad:t.ads} {c.starts&&' · '+time(c.starts)} {c.ends&&' – '+time(c.ends)}</small>}
               </div>
               <div><small>{d.spent} / {d.budget}</small><p>{number(current)} / {number(item.daily_irt)} {d.amount}</p>
                 <progress value={current} max={item.daily_irt}/>{!a&&<small>{d.total} · {c.total_irt?number(c.total_irt):d.open}</small>}
