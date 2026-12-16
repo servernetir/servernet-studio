@@ -4,6 +4,7 @@ import {useEffect, useRef, useState, type FormEvent} from 'react';
 import type {Locale} from './copy';
 import {Activity, ArrowUpRight, BadgeCheck, CalendarDays, Check, CircleDollarSign, Download, Eye, Layers3, Megaphone, MousePointerClick, Pause, Pencil, Percent, Play, Plus, RefreshCw, Search, Settings2, ShieldCheck, Wallet, X} from 'lucide-react';
 import {dash} from './ads-copy';
+import {PersianPicker,shamsi} from './jalali-picker';
 import './ads.css';
 
 export const adsTitle = {fa: 'تبلیغات سرورنت', en: 'ServerNet Ads', tr: 'ServerNet Reklamları'};
@@ -11,7 +12,7 @@ const strings = {
   fa: {badge:'آزمایشی', lead:'هزینهٔ کلیک‌ها آزمایشی است و از کیف پول شما کسر نمی‌شود.',
     opt:'پیشنهادهای مرتبط در استودیو و چت رایگان را ببینم', optDetail:'موضوع انتخابی یا عبارت فعلی در گفت‌وگوی رایگان بررسی می‌شود. هیچ متن یا سابقه‌ای به تبلیغ‌دهنده نمی‌رسد.',
     campaigns:'کمپین‌ها', newCampaign:'کمپین جدید', ads:'تبلیغ‌ها', newAd:'تبلیغ جدید', choose:'انتخاب کمپین', name:'نام کمپین',
-    daily:'بودجه روزانه (تومان)', total:'سقف کل (اختیاری، تومان)', start:'شروع (ساعت دستگاه)', end:'پایان (ساعت دستگاه)',
+    daily:'بودجه روزانه (تومان)', total:'سقف کل (اختیاری، تومان)', start:'شروع به وقت تهران', end:'پایان به وقت تهران',
     enabled:'فعال', paused:'متوقف', edit:'ویرایش', save:'ذخیره', submit:'ارسال برای بررسی', cancel:'انصراف',
     sponsor:'نام اسپانسر', copy:'متن تبلیغ (تا ۷۰ نویسه)', cta:'متن لینک (تا ۱۵ نویسه)', destination:'لینک HTTPS',
     topic:'موضوع', keywords:'کلیدواژه‌ها (حداکثر ۱۰ مورد؛ با ویرگول جدا کنید)', bid:'سقف پیشنهاد هر کلیک (تومان)',
@@ -21,7 +22,8 @@ const strings = {
     review:'بررسی تبلیغات', note:'دلیل رد یا لغو تأیید', approve:'تأیید', reject:'رد / لغو تأیید', noReview:'تبلیغی برای بررسی وجود ندارد.',
     previous:'صفحهٔ قبل', next:'صفحهٔ بعد', page:'صفحه', desktop:'نمایش کارت تبلیغاتی در نسخهٔ مرورگر استودیو در دسترس است.',
     pending:'در انتظار بررسی', approved:'تأییدشده', rejected:'ردشده', impressions:'نمایش', clicks:'کلیک', spend:'هزینهٔ آزمایشی (تومان)',
-    topics:{hosting:'هاست و سرور', gpu:'پردازندهٔ گرافیکی ابری', studio:'ابزار تولید محتوا', automation:'اتوماسیون'}},
+    personal:'کمپین‌های شخصی',house:'کمپین رسمی سرورنت',bidLabel:'سقف پیشنهاد کلیک',terms:'کلیدواژه',categories:'دستهٔ مبدأ',scope:'نمایش فقط در موضوع مرتبط یا عبارت‌های تجاری مجاز است. دسته‌های مبدأ صرفاً برای مرجع نگهداری شده‌اند.',demo:'در پیش‌نمایش، نمایش و کلیک ثبت نمی‌شود.',
+    topics:{hardware:'سخت‌افزار و قطعات سرور', hosting:'هاست و سرور', gpu:'پردازندهٔ گرافیکی ابری', studio:'ابزار تولید محتوا', automation:'اتوماسیون'}},
   en: {badge:'Pilot', lead:'All amounts are simulated; no wallet charges.',
     opt:'Show me sponsored offers in Studio and Free Chat', optDetail:'Only the current phrase is checked against a short list; advertisers never receive messages or history.',
     campaigns:'Campaigns', newCampaign:'New campaign', ads:'Ads', newAd:'New ad', choose:'Choose a campaign', name:'Campaign name',
@@ -34,7 +36,8 @@ const strings = {
     review:'Ad review', note:'Reason for rejection or revocation', approve:'Approve', reject:'Reject / revoke', noReview:'No ads to review.',
     previous:'Previous page', next:'Next page', page:'Page', desktop:'Sponsored cards are available in the Studio browser app.',
     pending:'Under review', approved:'Approved', rejected:'Rejected', impressions:'Impressions', clicks:'Clicks', spend:'Simulated spend (toman)',
-    topics:{hosting:'Hosting and servers', gpu:'Cloud GPU', studio:'Content creation', automation:'Automation'}},
+    personal:'Personal campaigns',house:'ServerNet house campaign',bidLabel:'Max CPC',terms:'keywords',categories:'source categories',scope:'Only matching topics or approved commercial phrases are used. Original categories are kept for reference.',demo:'Previews do not count as impressions or clicks.',
+    topics:{hardware:'Server hardware', hosting:'Hosting and servers', gpu:'Cloud GPU', studio:'Content creation', automation:'Automation'}},
   tr: {badge:'Pilot', lead:'Tüm tutarlar simülasyondur; cüzdandan ücret alınmaz.',
     opt:'Studio ve Ücretsiz Sohbette sponsorlu öneriler göster', optDetail:'Sadece güncel ifade kısa bir listeyle karşılaştırılır; mesaj ve geçmiş reklamverenle paylaşılmaz.',
     campaigns:'Kampanyalar', newCampaign:'Yeni kampanya', ads:'Reklamlar', newAd:'Yeni reklam', choose:'Kampanya seçin', name:'Kampanya adı',
@@ -47,12 +50,13 @@ const strings = {
     review:'Reklam incelemesi', note:'Reddetme veya onayı geri alma nedeni', approve:'Onayla', reject:'Reddet / geri al', noReview:'İncelenecek reklam yok.',
     previous:'Önceki sayfa', next:'Sonraki sayfa', page:'Sayfa', desktop:'Sponsorlu kartlar Studio tarayıcı uygulamasında kullanılabilir.',
     pending:'İncelemede', approved:'Onaylandı', rejected:'Reddedildi', impressions:'Gösterim', clicks:'Tıklama', spend:'Simüle edilen harcama (tümen)',
-    topics:{hosting:'Barındırma ve sunucular', gpu:'Bulut GPU', studio:'İçerik üretimi', automation:'Otomasyon'}},
+    personal:'Kişisel kampanyalar',house:'ServerNet kampanyası',bidLabel:'Maksimum TBM',terms:'anahtar kelime',categories:'kaynak kategori',scope:'Yalnızca eşleşen konular veya onaylı ticari ifadeler kullanılır. Kaynak kategoriler referans içindir.',demo:'Önizlemede gösterimler ve tıklamalar sayılmaz.',
+    topics:{hardware:'Sunucu donanımı', hosting:'Barındırma ve sunucular', gpu:'Bulut GPU', studio:'İçerik üretimi', automation:'Otomasyon'}},
 };
 
 type Topic = keyof typeof strings.en.topics;
-type Campaign = {id:string; name:string; daily_irt:number; total_irt:number|null; enabled:number; starts:number|null; ends:number|null};
-type Ad = {id:string; campaign:string; campaign_name?:string; sponsor:string; copy:string; cta:string; destination:string; topic:Topic;
+type Campaign = {house?:boolean; click_irt?:number; id:string; name:string; daily_irt:number; total_irt:number|null; enabled:number; starts:number|null; ends:number|null};
+type Ad = {categories?:string[]; id:string; campaign:string; campaign_name?:string; sponsor:string; copy:string; cta:string; destination:string; topic:Topic;
   keywords:string[]; daily_irt:number; max_cpc_irt:number; revision:number; status:'pending'|'approved'|'rejected'; enabled:number; note:string;
   impressions:number; clicks:number; simulated_irt:number};
 type ReviewStatus = 'pending'|'approved';
@@ -65,11 +69,12 @@ export function SponsorCard({ad, locale, csrf}: {ad:Sponsor; locale:Locale; csrf
   const t = strings[locale], node = useRef<HTMLElement>(null);
   const [hidden,setHidden] = useState(false);
   function record(event:'impression'|'click') {
+    if(!ad.receipt)return;
     void fetch('/api/ads/events', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
       body:JSON.stringify({receipt:ad.receipt,event})}).catch(()=>{});
   }
   useEffect(()=>{
-    if (!node.current || !('IntersectionObserver' in window) || hidden) return;
+    if (!ad.receipt || !node.current || !('IntersectionObserver' in window) || hidden) return;
     let intersects=false, counted=false;
     function checkVisibility() {
       if (!counted && intersects && document.visibilityState==='visible') {
@@ -89,7 +94,7 @@ export function SponsorCard({ad, locale, csrf}: {ad:Sponsor; locale:Locale; csrf
   if (hidden) return null;
   return <aside ref={node} className="sn-sponsor" aria-label={t.disclosure}>
     <div className="sn-ads-row"><span className="sn-ads-badge">{t.disclosure} · {t.badge}</span>
-      <button type="button" onClick={()=>setHidden(true)}>{t.hide}</button></div>
+      {ad.receipt?<button type="button" onClick={()=>setHidden(true)}>{t.hide}</button>:<small>{t.preview}</small>}</div>
     <strong dir="auto">{ad.sponsor}</strong><p dir="auto">{ad.copy}</p>
     <a href={ad.destination} target="_blank" rel="sponsored noopener noreferrer" dir="auto"
       onClick={event=>{if(event.nativeEvent.isTrusted) record('click');}}
@@ -175,7 +180,7 @@ function Chart({series,label,format,date,empty}:{series:{day:string;v:number}[];
 export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:number}&ConsentProps){
   const t=strings[locale],d=dash[locale];
   const [data,setData]=useState<Overview|null>(null),[busy,wait]=useState(false),[error,fail]=useState(''),[notice,announce]=useState('');
-  const [tab,go]=useState<'campaigns'|'ads'|'setup'|'review'>('campaigns'),[search,find]=useState(''),[filter,choose]=useState(''),[status,restrict]=useState('');
+  const [tab,go]=useState<'campaigns'|'ads'|'setup'|'review'>(()=>typeof location!=='undefined'&&location.hash==='#ads/preview'?'ads':'campaigns'),[search,find]=useState(''),[filter,choose]=useState(''),[status,restrict]=useState('');
   const [span,range]=useState(30),[from,setFrom]=useState(''),[to,setTo]=useState(''),[metric,measure]=useState<Metric>('impressions');
   const [campaign,edit]=useState<Campaign|null|undefined>(),[creative,compose]=useState<{campaign:string;ad?:Ad}|null>(null);
   const [topic,pick]=useState<Topic>('hosting'),[phrases,mark]=useState<string[]>([]),[daily,budget]=useState(200000);
@@ -183,8 +188,11 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
   const modal=useRef<HTMLDialogElement>(null),writing=useRef(false);
   const nf=new Intl.NumberFormat(locale,{maximumFractionDigits:2}),number=(n:number)=>nf.format(n);
   const format=(k:Metric,n:number)=>number(n)+(k==='ctr'?'%':'');
-  const date=(day:string)=>new Intl.DateTimeFormat(locale,{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
-  const time=(ts:number)=>new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short'}).format(ts*1000);
+  const df=new Intl.DateTimeFormat(locale==='fa'?'fa-IR-u-ca-persian':locale,{month:'short',day:'numeric',timeZone:'UTC'});
+  const date=(day:string)=>df.format(new Date(day+'T00:00:00Z'));
+  const time=(ts:number)=>locale==='fa'
+    ?new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Tehran'}).format(ts*1000)
+    :new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short'}).format(ts*1000);
   const url=(s:string)=>'https://console.servernet.cloud/'+(locale==='fa'?'':locale+'/')+'account/'+s;
   const open=campaign!==undefined||!!creative;
   function close(){edit(undefined);compose(null);fail('');}
@@ -224,34 +232,37 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
   }
   if(!data)return <section className="sn-ads">{error?<div role="alert">{error} <button onClick={()=>void reload()}>{t.retry}</button></div>:<p role="status">{t.loading}</p>}</section>;
   const {campaigns,ads,daily:rows,today,cpc,daily_cap,review}=data;
+  const personal=campaigns.filter(c=>!c.house);
+  const hasHouse=personal.length!==campaigns.length;
   const start=span?shift(today,1-span):from, end=span?today:to;
   const valid=!!(start&&end&&start<=end&&start>=shift(today,-365)&&end<=today);
   const selected=valid?rows.filter(r=>r.day>=start&&r.day<=end&&(!filter||r.campaign===filter)):[];
   const byDay=new Map<string,Daily[]>();
   for(const r of selected){if(!byDay.has(r.day))byDay.set(r.day,[]);byDay.get(r.day)!.push(r);}
   const series=[];if(valid)for(let day=start;day<=end;day=shift(day,1))series.push({day,...sum(byDay.get(day)??[])});
-  const stats=sum(selected),spent=sum(rows.filter(r=>r.day===today)).cost;
+  const stats=sum(selected),spent=sum(rows.filter(r=>r.day===today&&personal.some(c=>c.id===r.campaign))).cost;
   const labels={impressions:t.impressions,clicks:t.clicks,ctr:d.ctr,cost:t.spend};
   const costs=new Map<string,number>();
   for(const entry of rows)if(entry.day===today)for(const id of [entry.campaign,entry.ad])costs.set(id,(costs.get(id)??0)+entry.simulated_irt);
   const todayCost=(id:string)=>costs.get(id)??0;
   const now=Date.now()/1000;
   function state(c:Campaign,a?:Ad){
+    const price=c.click_irt??cpc;
     if(a&&a.status!=='approved')return t[a.status];
     if(!c.enabled||a&&!a.enabled)return t.paused;
     if(c.ends&&c.ends<=now)return d.ended;
     if(c.starts&&c.starts>now)return d.scheduled;
     if(!a&&!ads.some(item=>item.campaign===c.id&&item.status==='approved'&&item.enabled))return d.unlock;
-    if(!a&&!ads.some(item=>item.campaign===c.id&&item.status==='approved'&&item.enabled&&todayCost(item.id)+cpc<=item.daily_irt))return d.limit;
-    if(spent+cpc>daily_cap||todayCost(c.id)+cpc>c.daily_irt||a&&todayCost(a.id)+cpc>a.daily_irt||
-      c.total_irt&&ads.filter(v=>v.campaign===c.id).reduce((sum,v)=>sum+v.simulated_irt,0)+cpc>c.total_irt)return d.limit;
+    if(!a&&!ads.some(item=>item.campaign===c.id&&item.status==='approved'&&item.enabled&&todayCost(item.id)+price<=item.daily_irt))return d.limit;
+    if((!c.house&&spent+price>daily_cap)||todayCost(c.id)+price>c.daily_irt||a&&todayCost(a.id)+price>a.daily_irt||
+      c.total_irt&&ads.filter(v=>v.campaign===c.id).reduce((sum,v)=>sum+v.simulated_irt,0)+price>c.total_irt)return d.limit;
     return d.active;
   }
   const visible=(c:Campaign,a?:Ad)=>(!filter||c.id===filter)&&(!status||state(c,a)===status)&&[c.name,a?.sponsor,a?.copy,a?.destination].join(' ').toLowerCase().includes(search.trim().toLowerCase());
   const list:{c:Campaign;a?:Ad}[]=tab==='campaigns'?campaigns.filter(c=>visible(c)).map(c=>({c})):ads.map(a=>({a,c:campaigns.find(c=>c.id===a.campaign)!})).filter(({a,c})=>c&&visible(c,a));
   function reset(){find('');restrict('');choose('');}
   function download(){
-    const out=[[d.day,d.campaign,d.ad,t.impressions,t.clicks,d.ctr+' %',t.spend],...selected.map(r=>[r.day,campaigns.find(c=>c.id===r.campaign)?.name??'',ads.find(a=>a.id===r.ad)?.copy??'',r.impressions,r.clicks,sum([r]).ctr.toFixed(2),r.simulated_irt])];
+    const out=[[d.day,d.campaign,d.ad,t.impressions,t.clicks,d.ctr+' %',t.spend],...selected.map(r=>[locale==='fa'?shamsi(r.day):r.day,campaigns.find(c=>c.id===r.campaign)?.name??'',ads.find(a=>a.id===r.ad)?.copy??'',r.impressions,r.clicks,sum([r]).ctr.toFixed(2),r.simulated_irt])];
     const blob=new Blob(['\ufeff'+out.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const link=document.createElement('a'); link.href=URL.createObjectURL(blob);link.download='ServerNet-Ads-'+start+'-'+end+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
   }
@@ -259,7 +270,8 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
   function saveCampaign(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const f=new FormData(e.currentTarget,(e.nativeEvent as SubmitEvent).submitter);
-    const starts=inputDate(f,'starts'),ends=inputDate(f,'ends'),total=f.get('total')?Number(f.get('total')):null;
+    const timestamp=(key:string)=>locale==='fa'?(Number(f.get(key))||null):inputDate(f,key);
+    const starts=timestamp('starts'),ends=timestamp('ends'),total=f.get('total')?Number(f.get('total')):null;
     if(ends&&ends<=(starts??now)){fail(d.dates);return;}
     if(total!==null&&total<daily){fail(d.budgetError);return;}
     void write('campaigns'+(campaign?'/'+campaign.id:''),{name:f.get('name'),daily_irt:daily,total_irt:total,starts,ends,enabled:f.has('enabled')},
@@ -282,21 +294,22 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
   </footer>;
   const formError=error&&<div className="sa-error" role="alert">{error}</div>;
   const period=tab==='campaigns'||tab==='ads';
-  const createAd=()=>campaigns.length?newAd(filter||campaigns[0].id):newCampaign();
+  const createAd=()=>personal.length?newAd((personal.find(c=>c.id===filter)??personal[0]).id):newCampaign();
+  const previews=tab==='ads'?list.filter(({c})=>c.house):[];
   return <section className="sn-ads" aria-label={adsTitle[locale]}>
     <div className="sa-wrap">
       <div className="sa-row sa-top">
         <div><h1>{adsTitle[locale]}</h1><p><ShieldCheck size={15}/>{d.mark}</p></div>
         <div className="sa-tools"><button title={d.refresh} aria-label={d.refresh} disabled={busy} onClick={()=>void reload()}><RefreshCw size={17}/></button>
           <button onClick={()=>newCampaign()} disabled={busy}><Layers3 size={17}/>{t.newCampaign}</button>
-          <button className="sa-primary" disabled={busy} onClick={createAd} title={campaigns.length?t.newAd:t.noCampaign}><Plus size={18}/>{campaigns.length?t.newAd:d.start}</button>
+          <button className="sa-primary" disabled={busy} onClick={createAd} title={personal.length?t.newAd:t.noCampaign}><Plus size={18}/>{personal.length?t.newAd:d.start}</button>
         </div>
       </div>
       <div className="sa-row sa-money">
         <div className="sa-tools"><Wallet size={19}/>{d.balance} <b>{balance===undefined?'—':number(balance)+' '+d.amount}</b>
           <a target="_blank" rel="noopener noreferrer" href={url('topup')}>{d.wallet} <ArrowUpRight size={14}/></a>
           <a target="_blank" rel="noopener noreferrer" href={url('invoices')}>{d.invoices}</a></div>
-        <div className="sa-tools"><span>{d.cpc} <b>{number(cpc)} {d.amount}</b></span><span>{d.cap} <b>{number(daily_cap)} {d.amount}</b></span></div>
+        <div className="sa-tools">{hasHouse&&<small>{t.personal}</small>}<span>{d.cpc} <b>{number(cpc)} {d.amount}</b></span><span>{d.cap} <b>{number(daily_cap)} {d.amount}</b></span></div>
       </div>
       {!open&&formError}{notice&&<div role="status" className="sa-saved"><Check size={16}/> {notice}</div>}
       <nav className="sa-tabs" aria-label={adsTitle[locale]}>
@@ -305,13 +318,31 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
         {review&&<button aria-pressed={tab==='review'} onClick={()=>go('review')}><BadgeCheck size={16}/>{t.review}</button>}
         <button aria-pressed={tab==='setup'} onClick={()=>go('setup')}><Settings2 size={16}/>{d.setup}</button>
       </nav>
+      {previews.length>0&&<section className="sa-preview">
+        <div className="sa-row"><h2><Eye size={18}/>{t.preview} · {previews[0].c.name}</h2><small>{t.demo}</small></div>
+        <div className="sa-cards">{previews.map(({a,c})=>a&&<div className="sa-house" key={a.id}>
+          <div className="sa-row"><strong>{t.topics[a.topic]}</strong><span className="sa-pill" data-ok={state(c,a)===d.active}>{state(c,a)}</span></div>
+          <SponsorCard ad={{...a,receipt:''}} locale={locale} csrf={csrf}/>
+          <div className="sa-row"><small>{d.budget} <b>{number(a.daily_irt)} {d.amount}</b></small>
+            <small>{t.bidLabel} <b>{number(a.max_cpc_irt)} {d.amount}</b></small></div>
+          <details><summary>{number(a.keywords.length)} {t.terms} · {number(a.categories?.length??0)} {t.categories}</summary>
+            <p>{t.scope}</p><p dir="auto">{a.categories?.join(' · ')}</p>
+            <p dir="auto" tabIndex={0} className="sa-terms">{a.keywords.join('، ')}</p>
+          </details>
+        </div>)}</div>
+        <div className="sa-row"><small>{t.house} · {d.budget} <b>{number(previews[0].c.daily_irt)} {d.amount}</b></small>
+          <small>{d.cpc} <b>{number(previews[0].c.click_irt??cpc)} {d.amount}</b> · {t.badge}</small></div>
+      </section>}
       {period&&<>
         <div className="sa-row sa-range">
           <div className="sa-tools"><CalendarDays size={17}/>
             <select aria-label={d.range} value={span} onChange={e=>{setFrom(start);setTo(end);range(+e.target.value);}}>
               {[[1,d.today],[7,d.week],[30,d.month],[90,d.quarter],[0,d.custom]].map(([n,l])=><option key={n} value={n}>{l}</option>)}
             </select>
-            {span===0?<><label>{d.from}<input type="date" value={from} min={shift(today,-365)} max={today} onChange={e=>setFrom(e.target.value)}/></label><label>{d.to}<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)}/></label></>:<small>{date(start)} – {date(end)} · {d.tehran}</small>}
+            {span===0?locale==='fa'?<>
+              <PersianPicker label={d.from} today={today} value={from} min={shift(today,-365)} max={today} onChange={v=>{setFrom(v);if(v>to)setTo(v);}}/>
+              <PersianPicker label={d.to} today={today} value={to} min={from} max={today} onChange={setTo}/>
+            </>:<><label>{d.from}<input type="date" value={from} min={shift(today,-365)} max={today} onChange={e=>setFrom(e.target.value)}/></label><label>{d.to}<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)}/></label></>:<small>{date(start)} – {date(end)} · {d.tehran}</small>}
           </div>
           <div className="sa-tools">{!!campaigns.length&&<select aria-label={t.choose} value={filter} onChange={e=>choose(e.target.value)}><option value="">{d.viewAll}</option>
             {campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>}
@@ -338,7 +369,7 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
             const item=a??c,st=state(c,a),on=!!item.enabled,current=todayCost(item.id);
             const summary=sum(selected.filter(r=>a?r.ad===a.id:r.campaign===c.id));
             return <article className="sa-item" key={item.id}>
-              <div><div className="sa-tools"><strong dir="auto">{a?a.sponsor:c.name}</strong><span className="sa-pill" data-ok={st===d.active}>{st}</span></div>
+              <div><div className="sa-tools"><strong dir="auto">{a?a.sponsor:c.name}</strong>{c.house&&<small>{t.house}</small>}<span className="sa-pill" data-ok={st===d.active}>{st}</span></div>
                 {a?<><p dir="auto">{a.copy}</p><small>{c.name} · {t.topics[a.topic]} · <bdi>{new URL(a.destination).hostname}</bdi></small>
                   {a.note&&<p className="sa-error" dir="auto">{a.note}</p>}</>:<small>{number(ads.filter(v=>v.campaign===c.id).length)} {t.ads} {c.starts&&' · '+time(c.starts)} {c.ends&&' – '+time(c.ends)}</small>}
               </div>
@@ -347,9 +378,9 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
               </div>
               <div className="sa-summary">{metrics.map(k=><span key={k}><small>{labels[k]}</small><b dir="ltr">{format(k,summary[k])}</b></span>)}</div>
               <div className="sa-tools">
-                <button aria-label={on?d.disable:d.enable} title={on?d.disable:d.enable} disabled={busy} onClick={()=>void (a?write('creatives/'+a.id+'/enabled',{enabled:!on}):write('campaigns/'+c.id,{name:c.name,daily_irt:c.daily_irt,total_irt:c.total_irt,starts:c.starts,ends:c.ends,enabled:!on}))}>{on?<Pause size={15}/>:<Play size={15}/>}</button>
-                <button aria-label={t.edit} title={t.edit} disabled={busy} onClick={()=>a?newAd(c.id,a):newCampaign(c)}><Pencil size={15}/></button>
-                {!a&&<><button title={t.newAd} aria-label={t.newAd} onClick={()=>newAd(c.id)}><Plus size={15}/></button><button onClick={()=>{go('ads');reset();choose(c.id);}}>{d.details}</button></>}
+                <button aria-label={on?d.disable:d.enable} title={on?d.disable:d.enable} disabled={busy} onClick={()=>void (c.house?write('house/'+(a?'creatives/':'campaigns/')+item.id+'/enabled',{enabled:!on}):a?write('creatives/'+a.id+'/enabled',{enabled:!on}):write('campaigns/'+c.id,{name:c.name,daily_irt:c.daily_irt,total_irt:c.total_irt,starts:c.starts,ends:c.ends,enabled:!on}))}>{on?<Pause size={15}/>:<Play size={15}/>}</button>
+                {!c.house&&<button aria-label={t.edit} title={t.edit} disabled={busy} onClick={()=>a?newAd(c.id,a):newCampaign(c)}><Pencil size={15}/></button>}
+                {!a&&<>{!c.house&&<button title={t.newAd} aria-label={t.newAd} onClick={()=>newAd(c.id)}><Plus size={15}/></button>}<button onClick={()=>{go('ads');reset();choose(c.id);}}>{d.details}</button></>}
               </div>
             </article>;
           })}
@@ -372,7 +403,8 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
           void write(`creatives/${a.id}/review`,{decision,revision:a.revision,note:form.get('note')});
         }}>
           <div className="sa-row"><strong dir="auto">{a.sponsor} · {a.copy}</strong><span className="sn-ads-badge">{t[a.status]}</span></div>
-          <p dir="auto">{a.campaign_name} · {a.cta} · {t.topics[a.topic]} · {a.keywords.join('، ')}</p>
+          <p dir="auto">{a.campaign_name} · {a.cta} · {t.topics[a.topic]}</p>
+          <details><summary>{number(a.keywords.length)} {t.terms}</summary><p dir="auto" tabIndex={0} className="sa-terms">{a.keywords.join('، ')}</p></details>
           <p className="sn-ads-destination" dir="ltr">{a.destination}</p>
           <label>{t.note}<input name="note" maxLength={200} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/></label>
           <div className="sa-tools">{a.status==='pending'&&<button className="sa-primary" name="decision" value="approved" disabled={busy}>{t.approve}</button>}
@@ -392,14 +424,19 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
           <label>{t.name}<input name="name" autoFocus required minLength={2} maxLength={70} defaultValue={campaign?.name}/></label>
           <div className="sa-pair">{dailyInput}<label>{t.total}<input name="total" type="number" min={cpc} max={1e9} defaultValue={campaign?.total_irt??undefined}/></label></div>
           {forecast}
-          <div className="sa-pair"><label>{t.start}<input name="starts" type="datetime-local" defaultValue={dateInput(campaign?.starts)}/></label>
-            <label>{t.end}<input name="ends" type="datetime-local" defaultValue={dateInput(campaign?.ends)}/></label></div>
+          <div className="sa-pair">{locale==='fa'?<>
+            <PersianPicker name="starts" label={t.start} today={today} initial={campaign?.starts}/>
+            <PersianPicker name="ends" label={t.end} today={today} initial={campaign?.ends}/>
+          </>:<>
+            <label>{t.start}<input name="starts" type="datetime-local" defaultValue={dateInput(campaign?.starts)}/></label>
+            <label>{t.end}<input name="ends" type="datetime-local" defaultValue={dateInput(campaign?.ends)}/></label>
+          </>}</div>
           <label className="sa-check"><input name="enabled" type="checkbox" defaultChecked={campaign?!!campaign.enabled:true}/>{t.enabled}</label>
           <small>{t.lead}</small>{formError}{actions}
         </form>}
         {creative&&<form key={creative.ad?.id??'create'} onSubmit={saveAd}>
           <div className="sa-pair"><label>{t.choose}<select disabled={!!creative.ad} value={creative.campaign} onChange={e=>{compose({campaign:e.target.value});budget(campaigns.find(c=>c.id===e.target.value)!.daily_irt);}}>
-            {campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            {personal.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label>{t.topic}<select value={topic} onChange={e=>{pick(e.target.value as Topic);mark([]);}}>{(Object.keys(t.topics) as Topic[]).map(k=><option key={k} value={k}>{t.topics[k]}</option>)}</select></label></div>
           <div className="sa-pair"><label>{t.sponsor}<input required maxLength={40} minLength={2} value={preview.sponsor} onChange={e=>change({...preview,sponsor:e.target.value})}/></label>
             <label>{t.cta}<input required maxLength={15} minLength={2} value={preview.cta} onChange={e=>change({...preview,cta:e.target.value})}/></label></div>

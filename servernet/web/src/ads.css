@@ -52,3 +52,33 @@ html[data-sign-in-theme=dark] :is(.sn-ads,.sn-sponsor,.sa-offers){--teal:#6deccd
 @media(max-width:760px){.sa-tiles{grid-template-columns:repeat(2,minmax(0,1fr));padding:5px;gap:3px}.sn-ads .sa-tiles button{padding:10px;font-size:12px}.sa-tiles span{gap:5px}.sa-plan label{min-width:0}.sa-money .sa-tools{gap:7px}.sn-ads .sa-tabs button{padding:9px 7px}.sa-item,.sa-pair{grid-template-columns:100%;gap:13px}.sa-range{gap:13px}.sa-chart{margin:0 11px}.sa-plot svg{height:115px}.sa-modal{padding:15px}.sn-ads .sa-tools{max-width:100%}.sa-top .sa-tools{gap:5px}.sa-top .sa-tools button{font-size:12px;padding:9px}.sa-item .sa-tools:last-child{justify-content:flex-start}.sn-ads .sa-search{flex:1;min-width:140px}}
 @media(prefers-reduced-motion:reduce){.sa-modal[open]{animation:none}.sn-ads .sa-primary:not(:disabled):hover{transform:none}}
 .sa-offers .sa-opt{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto;color:var(--ink)}.sa-opt input{width:18px;height:18px;accent-color:var(--teal)}
+
+/* Persian calendar. Native modal stays above the campaign editor. */
+.jp-field{display:grid;min-width:0;gap:5px;font-size:13px}
+.sn-ads .jp-trigger{min-height:42px;justify-content:flex-start;gap:10px;font-variant-numeric:tabular-nums}
+.jp-trigger svg{color:var(--teal)}
+.jp-dialog{margin:auto;box-sizing:border-box;width:min(380px,96vw);max-width:96vw;max-height:94dvh;padding:clamp(10px,4vw,20px);color:var(--ink);border:1px solid var(--line);border-radius:23px;background:var(--surface);box-shadow:0 20px 90px #0004;overscroll-behavior:contain}
+.jp-dialog::backdrop{background:#050e1d77;backdrop-filter:blur(3px)}
+.jp-dialog .sa-row strong{font-size:15px}
+.jp-nav{display:grid;align-items:center;gap:5px;grid-template-columns:37px minmax(0,1.3fr) minmax(0,1fr) 37px;margin:12px 0}
+.sn-ads .jp-dialog :is(button,select){padding-inline:7px;max-width:100%;margin:0}
+.jp-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;align-items:center}
+.jp-grid small{padding-bottom:4px}
+.sn-ads .jp-grid button{padding:0;min-height:36px;border-color:transparent;font-size:14px}
+.sn-ads .jp-grid button[aria-current=date]{border-color:var(--teal);color:var(--teal);font-weight:bold}
+.sn-ads .jp-grid button[aria-pressed=true]{background:var(--fill);color:#fff;font-weight:bold}
+.sn-ads .jp-grid button:disabled{opacity:.3}
+.jp-clock,.jp-actions{margin-top:13px;border-top:1px solid var(--line);padding-top:12px;gap:5px}
+.jp-clock select{min-width:64px}
+.jp-actions button:last-child{flex:1}
+.jp-field :focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+
+.sa-preview{display:grid;gap:14px;background:linear-gradient(130deg,var(--tint),var(--surface));border:1px solid var(--line);border-radius:20px;padding:clamp(12px,2vw,22px);margin-top:16px}
+.sa-preview h2{display:flex;align-items:center;gap:9px}
+.sa-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px}
+.sa-house{display:grid;grid-template-rows:auto 1fr auto auto;gap:11px;background:var(--surface);padding:16px;border:1px solid var(--line);border-radius:16px;min-width:0}
+.sa-house .sn-sponsor{margin:0;width:100%;max-width:none;box-sizing:border-box;box-shadow:none;background:var(--tint);display:flex;flex-direction:column;align-items:flex-start;gap:7px;border-radius:12px}
+.sa-house .sn-ads-row{width:100%}.sa-house .sn-sponsor a{margin-top:auto;flex-wrap:wrap}
+.sa-house summary,.sn-ads-inner summary{color:var(--teal);font-size:13px;cursor:pointer}
+.sa-house details p,.sn-ads-inner details p{margin-block:10px}
+.sa-terms{max-height:180px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;overscroll-behavior:contain}

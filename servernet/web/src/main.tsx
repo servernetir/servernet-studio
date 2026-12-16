@@ -44,6 +44,8 @@ function historyReplaceAds(){window.history.replaceState(null,'','/#ads');}
 export function App() {
   const webInstall = useWebInstall();
   const [locale, setLocale] = useState<Locale>(() => {
+    const lang=location.pathname==='/ads'&&new URLSearchParams(location.search).get('lang');
+    if(lang==='fa'||lang==='en'||lang==='tr')return lang;
     const saved = readPreference(LANGUAGE_KEY);
     return saved === 'fa' || saved === 'tr' ? saved : 'en';
   });
