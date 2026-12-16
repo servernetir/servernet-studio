@@ -114,18 +114,19 @@ async function post(path:string,body:unknown,csrf:string) {
 
 export function Offers({locale,csrf,onPreference,enabled}:Omit<ConsentProps,'desktop'>&{enabled:boolean}){
   const t=strings[locale],d=dash[locale];
+  const [want,agree]=useState(false);
   const [offer,show]=useState<Sponsor|null|undefined>(),[busy,wait]=useState(false),[error,fail]=useState(false);
   async function pick(topic?:Topic){
-    if(busy)return;
+    if(busy||(!enabled&&!want))return;
     wait(true);fail(false);show(undefined);
     try{
-      if(!enabled||!topic){await post('preference',{enabled:!!topic},csrf);onPreference(!!topic);}
+      if(!enabled||!topic){await post('preference',{enabled:!!topic},csrf);onPreference(!!topic);agree(false);}
       if(topic) show((await (await post('browse',{topic},csrf)).json()).card);
     }catch{fail(true);}finally{wait(false);}
   }
   return <details className="sa-offers"><summary>{d.discover}</summary>
-    <p>{!enabled&&d.consent} {t.optDetail}</p>
-    <div className="sa-tools">{(Object.keys(t.topics) as Topic[]).map(k=><button type="button" disabled={busy} key={k} onClick={()=>void pick(k)}>{t.topics[k]}</button>)}
+    <p>{t.optDetail}</p>{!enabled&&<label className="sa-opt"><input type="checkbox" checked={want} disabled={busy} onChange={e=>agree(e.target.checked)}/>{t.opt}</label>}
+    <div className="sa-tools">{(Object.keys(t.topics) as Topic[]).map(k=><button type="button" disabled={busy||(!enabled&&!want)} key={k} onClick={()=>void pick(k)}>{t.topics[k]}</button>)}
       {enabled&&<button type="button" disabled={busy} onClick={()=>void pick()}>{d.off}</button>}</div>
     {busy&&<p role="status">{t.loading}</p>}{error&&<p role="alert">{t.retry}</p>}
     {enabled&&offer&&<SponsorCard key={offer.receipt} ad={offer} locale={locale} csrf={csrf}/>}
@@ -231,16 +232,19 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
   const series=[];if(valid)for(let day=start;day<=end;day=shift(day,1))series.push({day,...sum(byDay.get(day)??[])});
   const stats=sum(selected),spent=sum(rows.filter(r=>r.day===today)).cost;
   const labels={impressions:t.impressions,clicks:t.clicks,ctr:d.ctr,cost:t.spend};
-  const todayCost=(id:string)=>sum(rows.filter(r=>r.day===today&&(r.campaign===id||r.ad===id))).cost;
+  const costs=new Map<string,number>();
+  for(const entry of rows)if(entry.day===today)for(const id of [entry.campaign,entry.ad])costs.set(id,(costs.get(id)??0)+entry.simulated_irt);
+  const todayCost=(id:string)=>costs.get(id)??0;
   const now=Date.now()/1000;
   function state(c:Campaign,a?:Ad){
+    if(a&&a.status!=='approved')return t[a.status];
     if(!c.enabled||a&&!a.enabled)return t.paused;
     if(c.ends&&c.ends<=now)return d.ended;
     if(c.starts&&c.starts>now)return d.scheduled;
-    if(a&&a.status!=='approved')return t[a.status];
     if(!a&&!ads.some(item=>item.campaign===c.id&&item.status==='approved'&&item.enabled))return d.unlock;
+    if(!a&&!ads.some(item=>item.campaign===c.id&&item.status==='approved'&&item.enabled&&todayCost(item.id)+cpc<=item.daily_irt))return d.limit;
     if(spent+cpc>daily_cap||todayCost(c.id)+cpc>c.daily_irt||a&&todayCost(a.id)+cpc>a.daily_irt||
-      c.total_irt&&sum(ads.filter(v=>v.campaign===c.id).map(v=>({...v,ad:v.id,day:''}))).cost+cpc>c.total_irt)return d.limit;
+      c.total_irt&&ads.filter(v=>v.campaign===c.id).reduce((sum,v)=>sum+v.simulated_irt,0)+cpc>c.total_irt)return d.limit;
     return d.active;
   }
   const visible=(c:Campaign,a?:Ad)=>(!filter||c.id===filter)&&(!status||state(c,a)===status)&&[c.name,a?.sponsor,a?.copy,a?.destination].join(' ').toLowerCase().includes(search.trim().toLowerCase());
@@ -285,7 +289,7 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
         <div><h1>{adsTitle[locale]}</h1><p><ShieldCheck size={15}/>{d.mark}</p></div>
         <div className="sa-tools"><button title={d.refresh} aria-label={d.refresh} disabled={busy} onClick={()=>void reload()}><RefreshCw size={17}/></button>
           <button onClick={()=>newCampaign()} disabled={busy}><Layers3 size={17}/>{t.newCampaign}</button>
-          <button className="sa-primary" disabled={busy} onClick={createAd}><Plus size={18}/>{t.newAd}</button>
+          <button className="sa-primary" disabled={busy} onClick={createAd} title={campaigns.length?t.newAd:t.noCampaign}><Plus size={18}/>{campaigns.length?t.newAd:d.start}</button>
         </div>
       </div>
       <div className="sa-row sa-money">
@@ -364,13 +368,13 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
         {!review.items.length&&<p>{t.noReview}</p>}
         {review.items.map(a=><form key={`${a.id}:${a.revision}:${a.status}`} className="sn-ads-inner" onSubmit={e=>{
           e.preventDefault();const form=new FormData(e.currentTarget,(e.nativeEvent as SubmitEvent).submitter);
-          const decision=form.get('decision'); if(decision==='rejected'&&!String(form.get('note')).trim()){fail(t.note);return;}
+          const decision=form.get('decision'); if(!decision)return; if(decision==='rejected'&&!String(form.get('note')).trim()){fail(t.note);return;}
           void write(`creatives/${a.id}/review`,{decision,revision:a.revision,note:form.get('note')});
         }}>
           <div className="sa-row"><strong dir="auto">{a.sponsor} · {a.copy}</strong><span className="sn-ads-badge">{t[a.status]}</span></div>
           <p dir="auto">{a.campaign_name} · {a.cta} · {t.topics[a.topic]} · {a.keywords.join('، ')}</p>
           <p className="sn-ads-destination" dir="ltr">{a.destination}</p>
-          <label>{t.note}<input name="note" maxLength={200}/></label>
+          <label>{t.note}<input name="note" maxLength={200} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/></label>
           <div className="sa-tools">{a.status==='pending'&&<button className="sa-primary" name="decision" value="approved" disabled={busy}>{t.approve}</button>}
             <button name="decision" value="rejected" disabled={busy}>{t.reject}</button></div>
         </form>)}

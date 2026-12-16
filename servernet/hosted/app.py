@@ -456,10 +456,24 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     ads = install_ads(app, settings, store, authenticated)
 
     @app.get("/ads")
-    async def ads_entry():
+    async def ads_entry(lang: str = "fa"):
         if not ads or not settings.ads_public:
             raise HTTPException(404)
-        return FileResponse(settings.assets / "index.html", media_type="text/html")
+        index = settings.assets / "index.html"
+        if not index.is_file():
+            raise HTTPException(404)
+        titles = {
+            "fa": "تبلیغات در استودیو", "en": "Studio Ads", "tr": "Studio Reklamları",
+            "az": "Studio reklamları", "ar": "إعلانات الاستوديو",
+            "fr": "Publicité Studio", "ru": "Реклама в Studio",
+        }
+        if lang not in titles:
+            raise HTTPException(404)
+        html = index.read_text(encoding="utf-8")
+        alternates = "".join(f'<link rel="alternate" hreflang="{key}" href="{settings.origin}/ads?lang={key}">' for key in titles)
+        direction = "rtl" if lang in ("ar", "fa") else "ltr"
+        return HTMLResponse(html.replace('lang="en" dir="ltr"', f'lang="{lang}" dir="{direction}"', 1)
+            .replace("<title>ServerNet Studio</title>", f"<title>{titles[lang]} | ServerNet</title>"+alternates))
 
     @app.get("/auth/start")
     async def start(lang: str = "fa", method: str = "account"):

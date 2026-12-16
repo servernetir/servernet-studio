@@ -8,8 +8,19 @@ import {createServer} from 'vite';
 test('pilot tab is opt-in and the separate ad card labels sponsorship in each locale', async () => {
   const server = await createServer({server:{middlewareMode:true,ws:false}, appType:'custom'});
   try {
-    const {SponsorCard, adsTitle} = await server.ssrLoadModule('/src/ads.tsx');
+    const {SponsorCard, adsTitle, sum, csvCell} = await server.ssrLoadModule('/src/ads.tsx');
     const {WorkspaceSidebar} = await server.ssrLoadModule('/src/workspace.tsx');
+    assert.equal(csvCell(' =SUM(2,2)'), '"\' =SUM(2,2)"');
+    assert.equal(csvCell('one"two'), '"one""two"');
+    assert.deepEqual(sum([{impressions:4,clicks:1,simulated_irt:200},{impressions:6,clicks:1,simulated_irt:200}]),{impressions:10,clicks:2,cost:400,ctr:20});
+    const {AdsEntry}=await server.ssrLoadModule('/src/ads-entry.tsx');
+    for(const lang of ['fa','en','tr','ar','az','fr','ru']){
+      Object.defineProperty(globalThis,'location',{configurable:true,value:{pathname:'/ads',search:'?lang='+lang}});
+      try {
+        const html=renderToStaticMarkup(React.createElement(AdsEntry,{locale:'en',error:''}));
+        assert.ok(html.includes('lang="'+lang+'"')&&html.includes('type="range"')&&!html.includes('undefined'));
+      } finally {Reflect.deleteProperty(globalThis,'location');}
+    }
     const item = {sponsor:'<script>', copy:'Pilot GPU ad', cta:'GPU', destination:'https://servernet.cloud/gpu', receipt:'1'.repeat(32)};
     for (const [locale,label] of Object.entries({fa:'تبلیغ • اسپانسر', en:'Ad · Sponsored', tr:'Reklam · Sponsorlu'})) {
       const card = renderToStaticMarkup(React.createElement(SponsorCard,{ad:item,locale,csrf:'not-rendered'}));
