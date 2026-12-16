@@ -22,7 +22,7 @@ const strings = {
     review:'بررسی تبلیغات', note:'دلیل رد یا لغو تأیید', approve:'تأیید', reject:'رد / لغو تأیید', noReview:'تبلیغی برای بررسی وجود ندارد.',
     previous:'صفحهٔ قبل', next:'صفحهٔ بعد', page:'صفحه', desktop:'نمایش کارت تبلیغاتی در نسخهٔ مرورگر استودیو در دسترس است.',
     pending:'در انتظار بررسی', approved:'تأییدشده', rejected:'ردشده', impressions:'نمایش', clicks:'کلیک', spend:'هزینهٔ آزمایشی (تومان)',
-    personal:'کمپین‌های شخصی',house:'کمپین رسمی سرورنت',bid:'سقف پیشنهاد کلیک',terms:'کلیدواژه',categories:'دستهٔ مبدأ',scope:'نمایش فقط در موضوع مرتبط یا عبارت‌های تجاری مجاز است. دسته‌های مبدأ صرفاً برای مرجع نگهداری شده‌اند.',demo:'در پیش‌نمایش، نمایش و کلیک ثبت نمی‌شود.',
+    personal:'کمپین‌های شخصی',house:'کمپین رسمی سرورنت',bidLabel:'سقف پیشنهاد کلیک',terms:'کلیدواژه',categories:'دستهٔ مبدأ',scope:'نمایش فقط در موضوع مرتبط یا عبارت‌های تجاری مجاز است. دسته‌های مبدأ صرفاً برای مرجع نگهداری شده‌اند.',demo:'در پیش‌نمایش، نمایش و کلیک ثبت نمی‌شود.',
     topics:{hardware:'سخت‌افزار و قطعات سرور', hosting:'هاست و سرور', gpu:'پردازندهٔ گرافیکی ابری', studio:'ابزار تولید محتوا', automation:'اتوماسیون'}},
   en: {badge:'Pilot', lead:'All amounts are simulated; no wallet charges.',
     opt:'Show me sponsored offers in Studio and Free Chat', optDetail:'Only the current phrase is checked against a short list; advertisers never receive messages or history.',
@@ -36,7 +36,7 @@ const strings = {
     review:'Ad review', note:'Reason for rejection or revocation', approve:'Approve', reject:'Reject / revoke', noReview:'No ads to review.',
     previous:'Previous page', next:'Next page', page:'Page', desktop:'Sponsored cards are available in the Studio browser app.',
     pending:'Under review', approved:'Approved', rejected:'Rejected', impressions:'Impressions', clicks:'Clicks', spend:'Simulated spend (toman)',
-    personal:'Personal campaigns',house:'ServerNet house campaign',bid:'Max CPC',terms:'keywords',categories:'source categories',scope:'Only matching topics or approved commercial phrases are used. Original categories are kept for reference.',demo:'Previews do not count as impressions or clicks.',
+    personal:'Personal campaigns',house:'ServerNet house campaign',bidLabel:'Max CPC',terms:'keywords',categories:'source categories',scope:'Only matching topics or approved commercial phrases are used. Original categories are kept for reference.',demo:'Previews do not count as impressions or clicks.',
     topics:{hardware:'Server hardware', hosting:'Hosting and servers', gpu:'Cloud GPU', studio:'Content creation', automation:'Automation'}},
   tr: {badge:'Pilot', lead:'Tüm tutarlar simülasyondur; cüzdandan ücret alınmaz.',
     opt:'Studio ve Ücretsiz Sohbette sponsorlu öneriler göster', optDetail:'Sadece güncel ifade kısa bir listeyle karşılaştırılır; mesaj ve geçmiş reklamverenle paylaşılmaz.',
@@ -50,7 +50,7 @@ const strings = {
     review:'Reklam incelemesi', note:'Reddetme veya onayı geri alma nedeni', approve:'Onayla', reject:'Reddet / geri al', noReview:'İncelenecek reklam yok.',
     previous:'Önceki sayfa', next:'Sonraki sayfa', page:'Sayfa', desktop:'Sponsorlu kartlar Studio tarayıcı uygulamasında kullanılabilir.',
     pending:'İncelemede', approved:'Onaylandı', rejected:'Reddedildi', impressions:'Gösterim', clicks:'Tıklama', spend:'Simüle edilen harcama (tümen)',
-    personal:'Kişisel kampanyalar',house:'ServerNet kampanyası',bid:'Maksimum TBM',terms:'anahtar kelime',categories:'kaynak kategori',scope:'Yalnızca eşleşen konular veya onaylı ticari ifadeler kullanılır. Kaynak kategoriler referans içindir.',demo:'Önizlemede gösterimler ve tıklamalar sayılmaz.',
+    personal:'Kişisel kampanyalar',house:'ServerNet kampanyası',bidLabel:'Maksimum TBM',terms:'anahtar kelime',categories:'kaynak kategori',scope:'Yalnızca eşleşen konular veya onaylı ticari ifadeler kullanılır. Kaynak kategoriler referans içindir.',demo:'Önizlemede gösterimler ve tıklamalar sayılmaz.',
     topics:{hardware:'Sunucu donanımı', hosting:'Barındırma ve sunucular', gpu:'Bulut GPU', studio:'İçerik üretimi', automation:'Otomasyon'}},
 };
 
@@ -324,7 +324,7 @@ export function AdsPanel({locale,csrf,desktop,onPreference,balance}:{balance?:nu
           <div className="sa-row"><strong>{t.topics[a.topic]}</strong><span className="sa-pill" data-ok={state(c,a)===d.active}>{state(c,a)}</span></div>
           <SponsorCard ad={{...a,receipt:''}} locale={locale} csrf={csrf}/>
           <div className="sa-row"><small>{d.budget} <b>{number(a.daily_irt)} {d.amount}</b></small>
-            <small>{t.bid} <b>{number(a.max_cpc_irt)} {d.amount}</b></small></div>
+            <small>{t.bidLabel} <b>{number(a.max_cpc_irt)} {d.amount}</b></small></div>
           <details><summary>{number(a.keywords.length)} {t.terms} · {number(a.categories?.length??0)} {t.categories}</summary>
             <p>{t.scope}</p><p dir="auto">{a.categories?.join(' · ')}</p>
             <p dir="auto" tabIndex={0} className="sa-terms">{a.keywords.join('، ')}</p>
