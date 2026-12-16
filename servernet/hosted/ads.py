@@ -17,6 +17,9 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator, model_validator
 
+# Reserved internal inventory is provisioned offline, never via a customer API.
+HOUSE = 'house:servernet'
+HOUSE_CPC = 1_000
 FIXED_CPC = 200
 PUBLIC_DAILY = 200_000
 MIN_BID = FIXED_CPC
@@ -25,7 +28,7 @@ RECEIPT_TTL = 20 * 60
 REVIEW_PAGE_SIZE = 50
 TEHRAN = ZoneInfo('Asia/Tehran')
 Identifier = Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{32}$')]
-Topic = Literal['hosting', 'gpu', 'studio', 'automation']
+Topic = Literal['hosting', 'gpu', 'studio', 'automation', 'hardware']
 ReviewStatus = Literal['pending', 'approved']
 
 
@@ -45,7 +48,9 @@ def normalize(value: str) -> str:
 # During the pilot, the whole utterance must be an approved commercial search
 # phrase. No inference/classifier, history, response text, or broad targeting.
 CONTEXTS = {normalize(phrase): topic for topic, phrases in {
-    'hosting': ('خرید سرور مجازی', 'اجاره سرور مجازی', 'مقایسه سرور مجازی', 'خرید هاست لینوکس',
+    'hardware': ('خرید سرور فیزیکی', 'خرید سرور hp', 'قیمت سرور اچ پی', 'خرید قطعات سرور',
+                 'خرید رم سرور', 'خرید سرور', 'خرید سرور رکمونت', 'buy server hardware', 'fiziksel sunucu satın al'),
+    'hosting': ('خرید هاست', 'طراحی سایت', 'خرید هاست وردپرس', 'خرید سرور مجازی', 'اجاره سرور مجازی', 'مقایسه سرور مجازی', 'خرید هاست لینوکس',
                 'buy vps', 'compare vps hosting', 'rent a cloud server', 'vps satın al', 'bulut sunucu kirala'),
     'gpu': ('اجاره gpu', 'اجاره کارت گرافیک ابری', 'اجاره سرور gpu', 'اجاره سرور گرافیکی',
             'rent a gpu', 'rent a gpu server', 'compare cloud gpu', 'gpu sunucu kirala'),
@@ -188,6 +193,9 @@ class Ads:
                     simulated_irt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(ad,day)
                 );
                 CREATE INDEX IF NOT EXISTS studio_ad_daily_campaign ON studio_ad_daily(campaign,day);
+                CREATE TABLE IF NOT EXISTS studio_ad_house_targets (
+                    ad TEXT PRIMARY KEY REFERENCES studio_ads(id), categories TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS studio_ad_audience (owner TEXT PRIMARY KEY, opted_in INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS studio_ad_receipts (
                     id TEXT PRIMARY KEY, viewer TEXT NOT NULL, request TEXT NOT NULL, day TEXT NOT NULL,
@@ -234,11 +242,16 @@ class Ads:
     def ad_record(row):
         result = dict(row)
         result['keywords'] = json.loads(result['keywords'])
+        if 'categories' in result:
+            result['categories'] = json.loads(result['categories'] or '[]')
         return result
 
     @staticmethod
     def campaign_record(row):
-        return {k: row[k] for k in ('id', 'name', 'daily_irt', 'total_irt', 'starts', 'ends', 'enabled')}
+        record = {k: row[k] for k in ('id', 'name', 'daily_irt', 'total_irt', 'starts', 'ends', 'enabled')}
+        if row['owner'] == HOUSE:
+            record.update(house=True, click_irt=HOUSE_CPC)
+        return record
 
     def opted_in(self, owner):
         with self.store.connect() as db:
@@ -247,20 +260,23 @@ class Ads:
 
     def overview(self, owner, review_status='pending', review_page=1):
         reviewer = self.reviewer(owner)
+        visible = (owner, HOUSE if reviewer and self.settings.ads_public else owner)
         with self.store.connect() as db:
             db.execute('BEGIN')
             campaigns = [self.campaign_record(c) for c in db.execute(
-                'SELECT * FROM studio_ad_campaigns WHERE owner=? ORDER BY created DESC,id', (owner,))]
-            ads = [self.ad_record(a) for a in db.execute('''SELECT a.*,
+                'SELECT * FROM studio_ad_campaigns WHERE owner IN (?,?) ORDER BY created DESC,id', visible)]
+            ads = [self.ad_record(a) for a in db.execute('''SELECT a.*,t.categories,
                 COALESCE(SUM(d.impressions),0) impressions, COALESCE(SUM(d.clicks),0) clicks,
                 COALESCE(SUM(d.simulated_irt),0) simulated_irt
                 FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
-                LEFT JOIN studio_ad_daily d ON d.ad=a.id WHERE c.owner=? GROUP BY a.id ORDER BY a.id''', (owner,))]
+                LEFT JOIN studio_ad_house_targets t ON t.ad=a.id
+                LEFT JOIN studio_ad_daily d ON d.ad=a.id WHERE c.owner IN (?,?)
+                GROUP BY a.id ORDER BY a.rowid''', visible)]
             pref = db.execute('SELECT opted_in FROM studio_ad_audience WHERE owner=?', (owner,)).fetchone()
             today = datetime.now(TEHRAN).date()
             daily = [dict(r) for r in db.execute('''SELECT d.* FROM studio_ad_daily d
-                JOIN studio_ad_campaigns c ON c.id=d.campaign WHERE c.owner=? AND d.day>=?
-                ORDER BY d.day,d.ad''', (owner, (today-timedelta(days=365)).isoformat()))]
+                JOIN studio_ad_campaigns c ON c.id=d.campaign WHERE c.owner IN (?,?) AND d.day>=?
+                ORDER BY d.day,d.ad''', (*visible, (today-timedelta(days=365)).isoformat()))]
             review = None
             if reviewer:
                 source = ''' FROM studio_ads a JOIN studio_ad_campaigns c ON c.id=a.campaign
@@ -277,7 +293,7 @@ class Ads:
                 'daily_cap': PUBLIC_DAILY if self.settings.ads_public else MAX_BUDGET,
                 'campaigns': campaigns, 'ads': ads, 'review': review,
                 'opted_in': bool(pref and pref[0]), 'topics': {t: [p for p, topic in CONTEXTS.items() if topic == t]
-                                                              for t in ('hosting', 'gpu', 'studio', 'automation')}}
+                                                              for t in ('hosting', 'gpu', 'studio', 'automation', 'hardware')}}
 
     def campaign(self, owner, body, id=None):
         with self.store.connect() as db:
@@ -324,6 +340,17 @@ class Ads:
             db.execute('DELETE FROM studio_ad_receipts WHERE ad=?', (id,))
             db.execute('UPDATE studio_ads SET enabled=? WHERE id=?', (enabled, id))
 
+    def house_toggle(self, subject, kind, id, enabled):
+        if not self.settings.ads_public or not self.reviewer(subject):
+            raise HTTPException(403, 'Reviewer access is required.')
+        if kind == 'creatives':
+            return self.toggle(HOUSE, id, enabled)
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self.owned_campaign(db, HOUSE, id)
+            db.execute('DELETE FROM studio_ad_receipts WHERE ad IN (SELECT id FROM studio_ads WHERE campaign=?)', (id,))
+            db.execute('UPDATE studio_ad_campaigns SET enabled=? WHERE id=? AND owner=?', (enabled, id, HOUSE))
+
     def review(self, reviewer, id, body):
         if not self.reviewer(reviewer):
             raise HTTPException(403, 'Reviewer access is required.')
@@ -352,11 +379,14 @@ class Ads:
 
     def eligible(self, row, owner, now):
         return (row['owner'] != owner and row['enabled'] and row['campaign_on'] and row['status'] == 'approved'
-                and self.member(row['owner'])
+                and (self.settings.ads_public if row['owner'] == HOUSE else self.member(row['owner']))
                 and (row['starts'] is None or row['starts'] <= now) and (row['ends'] is None or row['ends'] > now))
 
     def affordable(self, db, row, day, price):
-        if self.settings.ads_public:
+        if row['owner'] == HOUSE:
+            if price != HOUSE_CPC or price > row['max_cpc_irt']:
+                return False
+        elif self.settings.ads_public:
             spent = db.execute('''SELECT COALESCE(SUM(d.simulated_irt),0) FROM studio_ad_daily d
                 JOIN studio_ad_campaigns c ON c.id=d.campaign WHERE c.owner=? AND d.day=?''',
                 (row['owner'], day)).fetchone()[0]
@@ -400,19 +430,23 @@ class Ads:
             rows = db.execute(AD_JOIN + ''' WHERE a.topic=? AND a.status='approved' AND c.enabled=1 AND a.enabled=1
                 AND c.owner<>? AND (c.starts IS NULL OR c.starts<=?) AND (c.ends IS NULL OR c.ends>?)
                 AND NOT EXISTS (SELECT 1 FROM studio_ad_clicks x WHERE x.viewer=? AND x.day=? AND x.ad=a.id)
-                ORDER BY a.max_cpc_irt DESC,random()''', (topic, owner, now, now, viewer, day))
+                ORDER BY (c.owner=?),a.max_cpc_irt DESC,random()''', (topic, owner, now, now, viewer, day, HOUSE))
             candidates = []
             for ad in rows:
                 if ((not candidates or ad['owner'] != candidates[0]['owner']) and self.eligible(ad, owner, now)
-                        and (not context or any(f' {k} ' in f' {context} ' for k in json.loads(ad['keywords'])))
-                        and self.affordable(db, ad, day, ad['max_cpc_irt'])):
+                        and (not context or any(f' {normalize(k)} ' in f' {context} ' for k in json.loads(ad['keywords'])))
+                        and self.affordable(db, ad, day, HOUSE_CPC if ad['owner'] == HOUSE else ad['max_cpc_irt'])):
                     candidates.append(ad)
                     if self.settings.ads_public or len(candidates) == 2:
                         break
             if not candidates:
                 return None
             winner = candidates[0]
-            price = FIXED_CPC if self.settings.ads_public else (candidates[1]['max_cpc_irt'] if len(candidates) == 2 else 1000)
+            if self.settings.ads_public:
+                # House inventory fills otherwise empty placements only.
+                price = HOUSE_CPC if winner['owner'] == HOUSE else FIXED_CPC
+            else:
+                price = candidates[1]['max_cpc_irt'] if len(candidates) == 2 else 1000
             receipt = secrets.token_hex(16)
             db.execute('INSERT INTO studio_ad_receipts(id,viewer,request,day,ad,revision,simulated_irt,created,expiry) VALUES(?,?,?,?,?,?,?,?,?)',
                        (receipt, viewer, request, day, winner['id'], winner['revision'], price, now, now+RECEIPT_TTL))
@@ -459,7 +493,7 @@ def install_ads(app, settings, store, authenticated):
 
     def owner(request, mutate=False):
         subject = authenticated(request, mutate)['subject']
-        if not ads.member(subject):
+        if subject == HOUSE or not ads.member(subject):
             raise HTTPException(404, 'Ads pilot is unavailable.')
         return subject
 
@@ -487,6 +521,10 @@ def install_ads(app, settings, store, authenticated):
     @app.post('/api/ads/creatives/{id}/enabled', status_code=204)
     def toggle(id: Identifier, request: Request, body: EnabledInput):
         ads.toggle(owner(request, True), id, body.enabled)
+
+    @app.post('/api/ads/house/{kind}/{id}/enabled', status_code=204)
+    def house_toggle(kind: Literal['campaigns', 'creatives'], id: Identifier, request: Request, body: EnabledInput):
+        ads.house_toggle(owner(request, True), kind, id, body.enabled)
 
     @app.post('/api/ads/creatives/{id}/review', status_code=204)
     def review(id: Identifier, request: Request, body: ReviewInput):

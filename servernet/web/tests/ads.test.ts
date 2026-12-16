@@ -36,3 +36,23 @@ test('pilot tab is opt-in and the separate ad card labels sponsorship in each lo
     }
   } finally {await server.close();}
 });
+
+test('Persian reports and schedules use the same Tehran day across Nowruz',async()=>{
+  const server=await createServer({server:{middlewareMode:true,ws:false},appType:'custom'});
+  try{
+    const {shamsi,monthGrid,tehran,epoch,PersianPicker}=await server.ssrLoadModule('/src/jalali-picker.tsx');
+    assert.equal(shamsi('2025-03-20'),'۱۴۰۳/۱۲/۳۰');
+    assert.equal(shamsi('2025-03-21'),'۱۴۰۴/۰۱/۰۱');
+    assert.equal(monthGrid('2025-03-01').days.length,30);
+    assert.equal(monthGrid('2026-03-07').days.length,29);
+    const spring=monthGrid('2026-03-21');
+    assert.equal(spring.days.length,31);
+    assert.equal(spring.blanks,0);
+    assert.equal(spring.next,'2026-04-21');
+    assert.equal(epoch('2026-03-21',0,1)*1000,Date.parse('2026-03-20T20:31:00Z'));
+    assert.deepEqual(tehran(Date.parse('2026-03-20T20:31:00Z')),{date:'2026-03-21',h:0,m:1});
+    const form=renderToStaticMarkup(React.createElement(PersianPicker,{label:'شروع',name:'starts',initial:epoch('2026-03-21',0,1),today:'2026-03-21'}));
+    assert.ok(form.includes('۱۴۰۵/۰۱/۰۱')&&form.includes('۰۰:۰۱')&&form.includes('فروردین')&&form.includes('ساعت تهران'));
+    assert.ok(!form.includes('type="date'));
+  }finally{await server.close();}
+});

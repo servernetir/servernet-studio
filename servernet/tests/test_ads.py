@@ -313,3 +313,51 @@ def test_public_fixed_price_racing_clicks(pilot):
                 for b,r in zip((first,second), receipts)]
         assert all(j.result().status_code==204 for j in jobs)
     assert buyer.get('/api/ads').json()['daily'][0]['simulated_irt']==200
+
+
+@pytest.mark.parametrize('pilot', ['public'], indirect=True)
+def test_reserved_inventory_separate_reporting_consent_priority_and_caps(pilot):
+    from servernet.hosted.ads import HOUSE, HOUSE_CPC
+
+    login, calls, app = pilot
+    admin, viewer, buyer, other = map(login, ('manager', 'viewer', 'shop', 'another'))
+    campaign, ad = uuid.uuid4().hex, uuid.uuid4().hex
+    with app.state.store.connect() as db:
+        db.execute('INSERT INTO studio_ad_campaigns VALUES (?,?,?,800000,NULL,NULL,NULL,1,1)',
+                   (campaign, HOUSE, 'Internal'))
+        db.execute("""INSERT INTO studio_ads VALUES (?,?,?,?,?,?,?,?,500000,6000,1,'pending',1,'')""",
+                   (ad, campaign, 'House', 'Hardware for racks', 'View', 'https://example.org',
+                    'hardware', json.dumps(['خرید سرور'])))
+        db.execute('INSERT INTO studio_ad_house_targets VALUES (?,?)', (ad, '["Technology"]'))
+    assert viewer.get('/api/ads').json()['campaigns'] == []
+    assert viewer.get('/api/ads').json()['ads'] == []
+    assert viewer.get('/api/ads').json()['review'] is None
+    data = admin.get('/api/ads').json()
+    assert data['campaigns'][0]['house'] and data['ads'][0]['categories'] == ['Technology']
+    assert HOUSE not in json.dumps(data)
+    assert admin.post('/api/ads/campaigns/'+campaign, json=CAMPAIGN).status_code == 404
+    toggle = '/api/ads/house/campaigns/'+campaign+'/enabled'
+    assert viewer.post(toggle, json={'enabled': False}).status_code == 403
+    assert admin.post('/api/ads/creatives/'+ad+'/enabled', json={'enabled': True}).status_code == 404
+    def browse(client):
+        return client.post('/api/ads/browse', json={'topic':'hardware'}).json()['card']
+    viewer.post('/api/ads/preference', json={'enabled': True})
+    assert browse(viewer) is None
+    review(admin, data['review']['items'][0])
+    assert browse(other) is None
+    assert admin.post(toggle, json={'enabled': False}).status_code == 204
+    assert browse(viewer) is None
+    assert admin.post(toggle, json={'enabled': True}).status_code == 204
+    receipt = browse(viewer)['receipt']
+    viewer.post('/api/ads/events', json={'receipt':receipt,'event':'click'})
+    assert admin.get('/api/ads').json()['daily'][0]['simulated_irt'] == HOUSE_CPC
+    assert not viewer.get('/api/ads').json()['daily']
+    commercial = creative(buyer, ad=AD | {'topic':'hardware','keywords':['خرید سرور'],'max_cpc_irt':200})
+    review(admin, commercial)
+    other.post('/api/ads/preference', json={'enabled': True})
+    assert browse(other)['sponsor'] == AD['sponsor']
+    buyer.post('/api/ads/preference', json={'enabled': True})
+    with app.state.store.connect() as db:
+        db.execute('UPDATE studio_ad_daily SET simulated_irt=500000 WHERE ad=?', (ad,))
+    assert not browse(buyer)
+    assert not calls
