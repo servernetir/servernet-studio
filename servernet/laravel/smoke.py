@@ -71,6 +71,7 @@ with tempfile.TemporaryDirectory() as work:
         install('broken', True)
         fetch('/'+staged, 503)
         assert not (private/'messages.sqlite').exists()
+        (doc/staged).unlink()
         install("HELLO")
         assert "HELLO" in fetch('/'+staged)
         (doc/staged).rename(doc/'index.php')
@@ -87,6 +88,7 @@ with tempfile.TemporaryDirectory() as work:
             assert '&lt;b&gt;Hello&lt;/b&gt;' in view and '<b>Hello</b>' not in view
         inbox()
         old=release
+        time.sleep(3)
         (doc/'index.php').rename(home/'old.php')
         install("REVISED")
         assert 'REVISED' in fetch('/'+staged)
@@ -95,6 +97,7 @@ with tempfile.TemporaryDirectory() as work:
         (doc/'index.php').rename(home/'revised.php')
         (home/'old.php').rename(doc/'index.php')
         release=old
+        time.sleep(3)
         assert 'HELLO' in fetch('/')
         assert sqlite3.connect(private/'messages.sqlite').execute('select count(*) from inquiries').fetchone()[0]==1
         assert sorted(f.name for f in doc.iterdir())==['index.php']

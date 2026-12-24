@@ -12,6 +12,8 @@ import {connectorCopy} from './connector-copy';
 import {ConnectedServices} from './connectors';
 import {Cloud, Globe, X} from 'lucide-react';
 import {ResourceActions,ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
+import {PanelsTopLeft} from 'lucide-react';
+import {Publication,publishing,wantsSite,type Draft} from './publications';
 import {resourceCopy} from './resource-copy';
 import {SiteChooser, WebsiteReview, type Attachment, type Site, type Proposal} from './sites';
 import {siteCopy} from './site-copy';
@@ -94,7 +96,11 @@ export function App() {
   const [skipMatch,setSkipMatch]=useState(false);
   const rt=resourceCopy[locale];
   const suggested=useMemo(()=>!site&&!skipMatch&&!resource?matchResource(text,catalog.items):'',[site,skipMatch,resource,text,catalog.items]);
-  const selectedResource=site?'':resource||suggested;
+  const [builds,setBuilds]=useState<Draft[]>([]);
+  const [builder,setBuilder]=useState('');
+  const designing=!site&&!resource&&(!!builder||(!skipMatch&&wantsSite(text)));
+  const selectedResource=site||designing?'':resource||suggested;
+  const bt=publishing[locale];
   const [image, setImage] = useState<string|null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -290,6 +296,8 @@ export function App() {
   }
 
   function clearSite() {
+    setBuilds([]);
+    setBuilder('');
     setLastResource('');
     setResource('');
     setResourceDialog(null);
@@ -303,6 +311,7 @@ export function App() {
     if(busy||pending)return;
     ++requestVersion.current;
     setSiteDialog(null);
+    setBuilder('');
     setSite(selected);
     setResource('');
     setError('');
@@ -316,6 +325,7 @@ export function App() {
     ++requestVersion.current;
     setResourceDialog(null);
     setSite(null);
+    setBuilder('');
     setResource(key);
     setSkipMatch(false);
     setError('');
@@ -387,7 +397,7 @@ export function App() {
       if (version !== requestVersion.current) return;
       setActive(chat.id);
       clearSite();
-      setProposals(detail.site_changes??[]);
+      setProposals(detail.site_changes??[]);setBuilds(detail.builds??[]);
       const ownerProject = detail.project_id ?? chat.project_id ?? null;
       if (chatProjectId !== ownerProject) {
         setText('');
@@ -474,6 +484,7 @@ export function App() {
       const response = await api('/api/chat', {
         method: 'POST',
         body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{}),
+          ...(designing?{build:{lang:locale,...(builder&&builder!=='new'?{previous:builder}:{})}}:{}),
           ...(selectedResource?{resource:selectedResource}:{}),
           ...(site?{site:{connector:site.id,resource:site.resource}}:{})}),
       });
@@ -501,6 +512,8 @@ export function App() {
           if (name === 'done') {
             finished = true;
             setLastResource(selectedResource);
+            if(designing)setBuilder('');
+            if(value.build)setBuilds(old=>[...old.slice(-9),value.build]);
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
             const reply=value.site_invalid?st.invalid:site&&!value.proposal?value.text+'\n\n'+st.noEdit:value.text;
             setMessages([...previous, {role: 'assistant', content: reply, sponsor}]);
@@ -526,7 +539,7 @@ export function App() {
         try {
           const detail = await (await api('/api/conversations/' + id)).json();
           setPending(Boolean(detail.pending));
-          setProposals(detail.site_changes??[]);
+          setProposals(detail.site_changes??[]);setBuilds(detail.builds??[]);
           if((site||selectedResource)&&!detail.pending&&!finished&&failure instanceof ApiError&&[403,404,422,429,502].includes(failure.status)){
             setText(message);
             setImage(sentImage);
@@ -747,6 +760,9 @@ export function App() {
               })}
               {lastResource&&!busy&&!pending&&!site&&<ResourceActions catalog={catalog} locale={locale} source={lastResource}
                 open={setResourceDialog} edit={entry=>setSiteDialog({entry})}/>}
+              {builds.map(d=><Publication key={d.id} draft={d} locale={locale} catalog={catalog} csrf={csrf} disabled={busy||pending}
+                revise={()=>{setSite(null);setResource('');setBuilder(d.id);input.current?.focus();}}
+                change={next=>setBuilds(old=>old.map(item=>item.id===next.id?next:item))}/>)}
               {proposals.map(proposal=><WebsiteReview key={proposal.id} value={proposal} locale={locale} csrf={csrf}
                 update={state=>setProposals(old=>old.map(item=>item.id===proposal.id?{...item,state}:item))}/>)}
             </div>}
@@ -764,6 +780,9 @@ export function App() {
               <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
               {image&&<ImageAttachmentPreview locale={locale} source={image} remove={()=>setImage(null)}/>}
               {image&&!currentModel?.vision&&<div className="notice">{f.useVision}</div>}
+              {designing&&<div className="site-chip build-chip"><button type="button" onClick={()=>input.current?.focus()}>
+                <PanelsTopLeft size={17}/><span>{builder&&builder!=='new'?bt.edit+' · '+builds.find(d=>d.id===builder)?.brand:bt.mode}</span></button>
+                <button type="button" disabled={busy} onClick={()=>{setBuilder('');setSkipMatch(true);}} aria-label={bt.cancel}><X size={16}/></button></div>}
               {selectedResource&&<div className="site-chip resource-chip">
                 <button type="button" disabled={busy||pending} title={rt.manage} onClick={()=>setResourceDialog(selectedResource)}>
                   <Cloud size={17}/><span><small>{suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
@@ -777,7 +796,7 @@ export function App() {
                 </button>
                 <button type="button" onClick={()=>{setSite(null);setError('');}} disabled={busy} aria-label={st.detach}><X size={16}/></button>
               </div>}
-              <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={site?st.prompt:t.placeholder} aria-label={t.placeholder}
+              <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={site?st.prompt:designing?bt.tip:t.placeholder} aria-label={t.placeholder}
                 maxLength={8000} rows={2} disabled={busy || pending || !model} onKeyDown={event => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -789,6 +808,8 @@ export function App() {
                   onClick={()=>setResourceDialog('')}><Cloud size={17}/>{rt.short}</button>}
                 {!site&&<button type="button" className="site-launch" aria-haspopup="dialog" disabled={busy||pending}
                   onClick={()=>setSiteDialog({entry:null})}><Globe size={17}/>{st.site}</button>}
+                {!site&&<button type="button" className="resource-launch builder" disabled={busy||pending} title={bt.start} aria-label={bt.start}
+                  onClick={()=>{setResource('');setBuilder('new');input.current?.focus();}}><PanelsTopLeft size={17}/>Laravel</button>}
                 {visionModel&&<ImageAttachment locale={locale} disabled={busy||pending||!model} attach={file=>{void attach(file);}}/>}
                 <button type="submit" className="send" aria-label={t.send} title={t.send}
                   disabled={busy || pending || !model || !text.trim() || Boolean(image&&!currentModel?.vision)}><ArrowUp size={19}/></button>
