@@ -76,7 +76,7 @@ def setup(tmp_path):
             return httpx.Response(200, json = {"ok": True})
         if request.url.path.endswith("/studio/free/chat"):
             return httpx.Response(
-                200, json = {"text": "A free answer", "usage": {"prompt_tokens": 4}, "charge_irt": 0}
+                200, json = {"text": mode.get("text", "A free answer"), "usage": {"prompt_tokens": 4}, "charge_irt": 0}
             )
         if request.url.path.endswith("/studio/media/quote"):
             return httpx.Response(200, json = {"max_hold_irt": 65})
@@ -105,7 +105,7 @@ def setup(tmp_path):
                 chunk["servernet_charge_irt"] = 37
             text = (
                 "data: "
-                + json.dumps({"choices": [{"delta": {"content": "پاسخ آزمایشی"}}]})
+                + json.dumps({"choices": [{"delta": {"content": mode.get("text", "پاسخ آزمایشی")}}]})
                 + "\n\n"
             )
             text += "data: " + json.dumps(chunk) + "\n\ndata: [DONE]\n\n"

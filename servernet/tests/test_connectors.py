@@ -65,7 +65,7 @@ def test_connection_credentials_are_encrypted_and_owned_by_account(setup, monkey
 
     stranger = login(setup, "customer-2")
     assert browser.get("/api/connectors").json() == {
-        "available": ["ssh", "https_token"],
+        "available": ["ssh", "https_token", "wordpress", "webdisk", "sftp"],
         "data": [],
     }
     assert browser.post(path + "/check", headers = stranger).status_code == 404

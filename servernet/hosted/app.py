@@ -39,6 +39,8 @@ from pydantic import BaseModel, Field
 from servernet.hosted.ads import install_ads
 from servernet.hosted.config import runtime_environment
 from servernet.hosted.connectors import install_connectors
+from servernet.hosted.site_access import Selection
+from servernet.hosted.sites import install_sites
 from servernet.hosted.media import (
     MAX_REQUEST,
     MEDIA_HOSTS,
@@ -294,9 +296,11 @@ class Store:
                 (state, subject, request_id),
             )
 
-    def finish_call(self, subject, body, text, result, sources):
+    def finish_call(self, subject, body, text, result, sources, remember = None):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if remember:
+                remember(db)
             updated = db.execute(
                 "UPDATE calls SET state='done',reply=? WHERE subject=? AND id=? AND state='sending'",
                 (json.dumps(result), subject, body.request_id),
@@ -353,6 +357,7 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
+    site: Selection | None = None
     conversation_id: str = Field(pattern = r"^[a-f0-9]{32}$")
     request_id: str = Field(pattern = r"^[a-f0-9]{32}$")
     model: str = Field(min_length = 1, max_length = 120)
@@ -451,6 +456,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
 
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
+    sites = install_sites(app, store, vault, authenticated)
     install_gmail(app, settings, store, vault, client, authenticated)
     install_projects(app, store.projects, authenticated)
     ads = install_ads(app, settings, store, authenticated)
@@ -704,6 +710,9 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         row = authenticated(request)
         detail = store.conversation(row["subject"], identifier)
         detail["messages"] = media.messages(row["subject"], identifier)
+        changes = sites.recent(row, identifier)
+        if changes:
+            detail["site_changes"] = changes
         return detail
 
     @app.get("/api/conversations/{identifier}/export")
@@ -736,6 +745,13 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         messages, sources, replay = store.prepare_call(row["subject"], body)
         if replay is not None:
             return StreamingResponse(iter([event("done", replay)]), media_type = "text/event-stream")
+        review = None
+        if body.site:
+            try:
+                review, messages, sources = await sites.context(row, body)
+            except BaseException:
+                store.fail_call(row["subject"], body.request_id, "rejected")
+                raise
         if body.model == "studio-free-chat":
             try:
                 code, _, data = await json_response(
@@ -764,9 +780,9 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 "charge_irt": 0,
                 "request_id": body.request_id,
             }
-            store.finish_call(row["subject"], body, data["text"], result, sources)
+            sites.complete(row, body, result, sources, review)
             # Never persist cards in history/idempotent replays or delay a paid reply.
-            if ads and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
+            if ads and not review and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
                 try:
                     card = await asyncio.to_thread(ads.offer, row["subject"], body.conversation_id,
                                                    body.request_id, body.message)
@@ -840,7 +856,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             "charge_irt": charge,
                             "request_id": body.request_id,
                         }
-                        store.finish_call(row["subject"], body, content, result, sources)
+                        sites.complete(row, body, result, sources, review)
                         complete = True
                         yield event("done", result)
                         return
@@ -853,7 +869,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             content += text
                             if len(content) > 200000:
                                 raise ValueError("Response exceeds limit")
-                            if text:
+                            if text and not review:
                                 yield event("delta", {"text": text})
                     if isinstance(chunk.get("usage"), dict):
                         usage = chunk["usage"]

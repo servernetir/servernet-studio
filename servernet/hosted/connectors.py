@@ -20,9 +20,10 @@ import asyncssh
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from .site_access import SITE_KINDS, access, site_values
 
 PUBLIC_FIELDS = "id,kind,name,target,port,username,status,created_at,last_checked_at"
-NETWORK_KINDS = ("ssh", "https_token")
+NETWORK_KINDS = ("ssh", "https_token", *SITE_KINDS)
 CONNECTOR_PAGE_SIZE = 30
 CHECK_INTERVAL = 20
 CHECK_TIMEOUT = 8
@@ -45,12 +46,12 @@ IPV6_TRANSITION_NETWORKS = tuple(
 class ConnectorInput(BaseModel):
     model_config = ConfigDict(extra = "forbid")
 
-    kind: Literal["ssh", "https_token"]
+    kind: Literal["ssh", "https_token", "wordpress", "webdisk", "sftp"]
     name: str = Field(min_length = 1, max_length = 80)
     target: str = Field(min_length = 1, max_length = 260)
     secret: SecretStr = Field(min_length = 8, max_length = 16000)
     port: Literal[22] | None = None
-    username: str | None = Field(default = None, pattern = r"^[A-Za-z0-9_.-]{1,64}$")
+    username: str | None = Field(default = None, max_length = 100)
     host_key_sha256: str | None = Field(default = None, pattern = r"^SHA256:[A-Za-z0-9+/]{43}$")
 
     def values(self):
@@ -58,8 +59,10 @@ class ConnectorInput(BaseModel):
         secret = self.secret.get_secret_value().strip()
         if not name or any(ord(char) < 32 or ord(char) == 127 for char in name):
             raise ValueError
+        if self.kind in SITE_KINDS:
+            return site_values(self, name)
         if self.kind == "ssh":
-            if not self.username or not self.host_key_sha256:
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", self.username or "") or not self.host_key_sha256:
                 raise ValueError
             asyncssh.import_private_key(secret)
             return dict(
@@ -438,7 +441,13 @@ def install_connectors(app, store, authenticated):
             try:
                 async with asyncio.timeout(CHECK_TIMEOUT):
                     secret = store.decrypt(row["secret"])
-                    if row["kind"] == "ssh":
+                    if row["kind"] in SITE_KINDS:
+                        try:
+                            async with access(row, secret, is_saved) as site:
+                                connected = await site.check()
+                        except HTTPException:
+                            connected = False
+                    elif row["kind"] == "ssh":
                         connected = await check_ssh(row, secret, is_saved)
                     else:
                         connected = await check_https(row, secret, tls_context, is_saved)
