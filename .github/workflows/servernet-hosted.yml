@@ -7,6 +7,9 @@ on:
     paths: ['servernet/hosted/**', 'servernet/tests/**', 'servernet/web/**', 'servernet/extension/**', 'servernet/passenger_wsgi.py', 'servernet/requirements-test.txt', 'servernet/pytest.ini', '.github/workflows/servernet-hosted.yml']
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   contracts:
     runs-on: ubuntu-latest
