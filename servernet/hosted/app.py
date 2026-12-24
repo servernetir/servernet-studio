@@ -40,6 +40,7 @@ from servernet.hosted.ads import install_ads
 from servernet.hosted.config import runtime_environment
 from servernet.hosted.connectors import install_connectors
 from servernet.hosted.site_access import Selection
+from servernet.hosted.resources import CONTEXT, install_resources
 from servernet.hosted.sites import install_sites
 from servernet.hosted.media import (
     MAX_REQUEST,
@@ -358,6 +359,7 @@ class BodyLimit:
 
 class ChatRequest(BaseModel):
     site: Selection | None = None
+    resource: str | None = Field(default=None, pattern=CONTEXT)
     conversation_id: str = Field(pattern = r"^[a-f0-9]{32}$")
     request_id: str = Field(pattern = r"^[a-f0-9]{32}$")
     model: str = Field(min_length = 1, max_length = 120)
@@ -456,7 +458,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
 
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
-    sites = install_sites(app, store, vault, authenticated)
+    resources = install_resources(app, settings, store, client, authenticated, headers)
+    sites = install_sites(app, store, vault, authenticated, resources)
     install_gmail(app, settings, store, vault, client, authenticated)
     install_projects(app, store.projects, authenticated)
     ads = install_ads(app, settings, store, authenticated)
@@ -735,6 +738,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     @app.post("/api/chat")
     async def chat(body: ChatRequest, request: Request):
         row = authenticated(request, True)
+        if body.site and body.resource:
+            raise HTTPException(422, "Select a single source.")
         if body.image is not None and (
             body.model == "studio-free-chat"
             or not re.fullmatch(
@@ -746,9 +751,12 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         if replay is not None:
             return StreamingResponse(iter([event("done", replay)]), media_type = "text/event-stream")
         review = None
-        if body.site:
+        if body.site or body.resource:
             try:
-                review, messages, sources = await sites.context(row, body)
+                if body.site:
+                    review, messages, sources = await sites.context(row, body)
+                else:
+                    messages, sources = await resources.context(row, body)
             except BaseException:
                 store.fail_call(row["subject"], body.request_id, "rejected")
                 raise
@@ -782,7 +790,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             }
             sites.complete(row, body, result, sources, review)
             # Never persist cards in history/idempotent replays or delay a paid reply.
-            if ads and not review and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
+            if ads and not review and not body.resource and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
                 try:
                     card = await asyncio.to_thread(ads.offer, row["subject"], body.conversation_id,
                                                    body.request_id, body.message)

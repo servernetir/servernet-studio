@@ -110,7 +110,7 @@ function WordPressPicker({site, locale, csrf, choose}:{site:Site;locale:Locale;c
   </>;
 }
 
-export function SiteChooser({initial, locale, csrf, attach, manage, close}:{initial:Site|null;locale:Locale;csrf:string;
+export function SiteChooser({initial, managed, locale, csrf, attach, manage, close}:{initial:Site|null;managed:Site[];locale:Locale;csrf:string;
   attach:(site:Attachment)=>void;manage:()=>void;close:()=>void}) {
   const t=siteCopy[locale], c=connectorCopy[locale];
   const [sites,setSites]=useState<Site[]>(initial?[initial]:[]);
@@ -140,13 +140,13 @@ export function SiteChooser({initial, locale, csrf, attach, manage, close}:{init
   const wordpress=site?.kind==='wordpress';
   const valid=wordpress?!!item:/^(?:[A-Za-z0-9_-]{1,64}\/){0,6}[A-Za-z0-9_-]{1,100}\.(?:html?|css)$/.test(file.trim());
   return <Modal title={t.select} close={close}>
-    {loading?<p role="status">{c.loading}</p>:error?<p role="alert">{c.error}</p>:sites.length===0?<p>{t.empty}</p>:
+    {loading?<p role="status">{c.loading}</p>:error?<p role="alert">{c.error}</p>:sites.length===0&&managed.length===0?<p>{t.empty}</p>:
       <div className="connection-fields">
         <label>{t.site}<select value={site?.id??''} onChange={event=>{
           setSite(sites.find(s=>s.id===event.target.value)??null); setItem(null); setFile('index.html');
         }}>
           <option value="">—</option>
-          {sites.map(s=><option key={s.id} value={s.id}>{s.name} · {s.target} · {t[s.kind]}</option>)}
+          {[...(!initial?managed:[]),...sites].map(s=><option key={s.id} value={s.id}>{s.name} · {s.target} · {s.id.startsWith('service-')?'ServerNet cPanel':t[s.kind]}</option>)}
         </select></label>
         {site&&(wordpress?<WordPressPicker key={site.id} site={site} locale={locale} csrf={csrf} choose={setItem}/>:
           <label>{t.file}<input dir="ltr" maxLength={240} value={file} onChange={event=>setFile(event.target.value)} required spellCheck={false}/>
