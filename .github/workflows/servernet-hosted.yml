@@ -2,9 +2,9 @@ name: ServerNet hosted service
 on:
   push:
     branches: [develop]
-    paths: ['servernet/hosted/**', 'servernet/tests/**', 'servernet/web/**', 'servernet/extension/**', 'servernet/passenger_wsgi.py', 'servernet/requirements-test.txt', 'servernet/pytest.ini', '.github/workflows/servernet-hosted.yml']
+    paths: ['servernet/hosted/**', 'servernet/tools/check_site_ui.py', 'servernet/tests/**', 'servernet/web/**', 'servernet/extension/**', 'servernet/passenger_wsgi.py', 'servernet/requirements-test.txt', 'servernet/pytest.ini', '.github/workflows/servernet-hosted.yml']
   pull_request:
-    paths: ['servernet/hosted/**', 'servernet/tests/**', 'servernet/web/**', 'servernet/extension/**', 'servernet/passenger_wsgi.py', 'servernet/requirements-test.txt', 'servernet/pytest.ini', '.github/workflows/servernet-hosted.yml']
+    paths: ['servernet/hosted/**', 'servernet/tools/check_site_ui.py', 'servernet/tests/**', 'servernet/web/**', 'servernet/extension/**', 'servernet/passenger_wsgi.py', 'servernet/requirements-test.txt', 'servernet/pytest.ini', '.github/workflows/servernet-hosted.yml']
 permissions:
   contents: read
 jobs:
@@ -22,3 +22,8 @@ jobs:
       - run: python -m pytest -c servernet/pytest.ini servernet/tests -q
       - run: npm ci --ignore-scripts --no-audit --no-fund && npm test && npm run build
         working-directory: servernet/web
+
+      - name: Check the hosted website connection flow in desktop and mobile layouts
+        run: |
+          python -m pip install playwright==1.56.0
+          CHROMIUM_BIN="$(command -v google-chrome)" python servernet/tools/check_site_ui.py
