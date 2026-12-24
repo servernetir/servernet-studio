@@ -18,7 +18,8 @@ from .site_edits import Review, replace
 
 
 class Sites:
-    def __init__(self, store, vault):
+    def __init__(self, store, vault, resources):
+        self.resources = resources
         self.store, self.vault = store, vault
         self.slots = asyncio.Semaphore(6)
         with store.connect() as db:
@@ -52,6 +53,11 @@ class Sites:
     @asynccontextmanager
     async def open(self, owner, connector):
         subject = owner["subject"]
+        if connector.startswith("service-"):
+            self.reserve(subject)
+            async with self.slots:
+                yield await self.resources.website(owner, connector)
+            return
         row = self.vault.get(subject, connector)
         if row["kind"] not in SITE_KINDS or row["status"] != "connected":
             raise HTTPException(422, "Test this website connection first.")
@@ -102,11 +108,13 @@ class Sites:
         if patch:
             identifier = uuid.uuid4().hex
             card = self.card(identifier, "review", patch, review.row)
+            if review.row["kind"] == "managed":
+                patch["managed"] = review.row
 
         def remember(db):
-            if card and db.execute("""SELECT 1 FROM connectors c JOIN sessions s ON s.subject=c.subject
-                WHERE c.id=? AND c.subject=? AND s.id=? AND s.expires>?""",
-                (card["connector"], owner["subject"], owner["id"], int(time.time()))).fetchone():
+            if card and db.execute("""SELECT 1 FROM sessions s WHERE s.subject=? AND s.id=? AND s.expires>?
+                AND (? OR EXISTS(SELECT 1 FROM connectors c WHERE c.subject=s.subject AND c.id=? AND c.status='connected'))""",
+                (owner["subject"], owner["id"], int(time.time()), "managed" in patch, card["connector"])).fetchone():
                 db.execute("INSERT INTO site_changes VALUES(?,?,?,?,?,?,?,?)", (
                     identifier, owner["subject"], owner["id"], body.conversation_id,
                     card["connector"], "review", int(time.time()) + 900, self.store.encrypt(json.dumps(patch))))
@@ -119,12 +127,16 @@ class Sites:
     def recent(self, owner, conversation):
         with self.store.connect() as db:
             data = db.execute("""SELECT p.id AS change_id, p.state, p.patch, c.name, c.id, c.target
-                FROM site_changes p JOIN connectors c ON p.connector=c.id AND c.subject=p.subject
+                FROM site_changes p LEFT JOIN connectors c ON p.connector=c.id AND c.subject=p.subject
                 WHERE p.subject=? AND p.session_id=? AND p.conversation=? AND p.expires>?
                 ORDER BY p.rowid DESC LIMIT 10""",
                 (owner["subject"], owner["id"], conversation, int(time.time()))).fetchall()
-        return [self.card(r["change_id"], r["state"], json.loads(self.store.decrypt(r["patch"])), r)
-                for r in reversed(data)]
+        cards = []
+        for r in reversed(data):
+            patch = json.loads(self.store.decrypt(r["patch"]))
+            if r["id"] or "managed" in patch:
+                cards.append(self.card(r["change_id"], r["state"], patch, patch.get("managed", r)))
+        return cards
 
     def claim(self, owner, identifier, action):
         expected = "applied" if action == "undo" else "review"
@@ -161,7 +173,9 @@ class Sites:
         try:
             patch = json.loads(self.store.decrypt(record["patch"]))
             resource = patch["resource"]
-            async with self.open(owner, record["connector"]) as (_, site):
+            async with self.open(owner, record["connector"]) as (row, site):
+                if "managed" in patch and row != patch["managed"]:
+                    conflict()
                 current = await site.read(resource)
                 if current.digest != patch["after" if undo else "before"]:
                     conflict()
@@ -182,13 +196,15 @@ class Sites:
         return {"state": state}
 
 
-def install_sites(app, store, vault, authenticated):
-    sites = Sites(store, vault)
+def install_sites(app, store, vault, authenticated, resources):
+    sites = Sites(store, vault, resources)
 
     @app.post("/api/sites/{connector}/list")
     async def listing(connector: str, request: Request, collection: Literal["pages", "posts"] = "pages",
                       page: int = Query(1, ge=1, le=200)):
         owner = authenticated(request, True)
+        if connector.startswith("service-"):
+            raise HTTPException(422, "Select a site file.")
         async with sites.open(owner, connector) as (_, site):
             return await site.pages(collection, page)
 

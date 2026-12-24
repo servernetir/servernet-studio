@@ -23,6 +23,9 @@ def exercise(browser, lang, width, kind):
     page.add_init_script(f"localStorage.setItem('servernet.studio.language', '{lang}');"
                          f"localStorage.setItem('servernet.studio.theme', '{'light' if width > 600 else 'dark'}')")
     errors, requests, records = [], [], []
+    vps = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"])
+    managed = dict(key="service-32", kind="hosting", name="Example hosting", domain="shop.example",
+                   status="active", website=True)
     page.on("pageerror", lambda e: errors.append(str(e)))
     target = {"wordpress": "www.example.com", "webdisk": "disk.example.com",
               "sftp": "host.example.com/public_html"}[kind]
@@ -57,6 +60,9 @@ def exercise(browser, lang, width, kind):
             return route.fulfill(json=dict(id=CID, title="Chat"))
         if path == "/api/chat":
             body = req.post_data_json
+            if "resource" in body:
+                assert body["resource"] == vps["key"] and "site" not in body
+                return route.fulfill(content_type="text/event-stream",body='event: done\ndata: {"text":"Running"}\n\n')
             assert body["site"] == dict(connector=ID, resource=resource)
             assert body["model"] == "z-model"
             assert target not in req.post_data and label not in req.post_data
@@ -65,6 +71,10 @@ def exercise(browser, lang, width, kind):
             return route.fulfill(content_type="text/event-stream",
                                  body="event: done\ndata: " + json.dumps({"text": "OK", "proposal": card}) + "\n\n")
         routes = {
+            "/api/resources": {"items": [vps, managed, dict(key="domain-42", name="shop.example", kind="domain", status="active")]},
+            "/api/resources/service-41": vps, "/api/resources/service-32": managed,
+            "/api/resources/service-41/prepare/reboot": {"approval": CID, "action": "reboot", "item": vps},
+            f"/api/resource-approvals/{CID}/confirm": {"accepted": True},
             "/api/session": {"csrf": "fixture"}, "/api/account": ACCOUNT, "/api/projects": [],
             "/api/preferences": {"history_turns": 12}, "/api/conversations": [],
             "/api/models": {"data": [{"id": "a-model"}, {"id": "z-model"}]},
@@ -79,7 +89,7 @@ def exercise(browser, lang, width, kind):
     def check(stage):
         assert page.locator("html").get_attribute("dir") == ("rtl" if lang == "fa" else "ltr")
         overflow = page.evaluate("""() => [...document.querySelectorAll(
-            'html,.site-modal,.site-promo,.connection-fields,.site-review,.connections-view,.composer,.site-chip,.site-edit'
+            'html,.site-modal,.site-promo,.connection-fields,.site-review,.connections-view,.composer,.site-chip,.site-edit,.resource-catalog,.rs-row,.rs-confirm,.rs-search'
             )].filter(e => e.clientWidth>0 && e.scrollWidth > e.clientWidth+2).map(e => [e.className,e.clientWidth,e.scrollWidth])""")
         assert not overflow, (lang, width, stage, overflow)
         if os.environ.get("STUDIO_SHOTS"):
@@ -88,6 +98,20 @@ def exercise(browser, lang, width, kind):
 
     page.route("**/*", respond)
     page.goto(ORIGIN + "/#connectors")
+    page.locator('[data-resource=service-41]').click()
+    page.locator('[data-action=reboot]').click()
+    page.locator('.rs-confirm').wait_for()
+    check('profile')
+    assert not any('/confirm' in p for p in requests)
+    page.locator('.rs-confirm .catalog-primary').click()
+    page.locator('.resource-dialog .rs-linked').wait_for()
+    assert requests.count(f"/api/resource-approvals/{CID}/confirm") == 1
+    page.keyboard.press('Escape')
+    page.locator('[data-resource=service-32]').click()
+    page.locator('.rs-edit').click()
+    assert page.locator('.site-modal select').first.input_value() == "service-32"
+    assert page.locator('.site-modal input').input_value() == "index.html"
+    page.keyboard.press('Escape')
     page.locator(".site-promo button").click()
     page.locator(".site-methods button").nth(["wordpress","webdisk","sftp"].index(kind)).click()
     page.fill("[name=name]", label)
@@ -124,6 +148,17 @@ def exercise(browser, lang, width, kind):
     page.locator(".site-launch").click()
     page.locator(".site-modal select").first.select_option(ID)
     assert page.locator(".site-modal select").first.input_value() == ID and not errors
+    page.keyboard.press('Escape')
+    page.locator('.composer textarea').fill({'fa':'وضعیت سرورم چیه؟','tr':'Sunucum ne durumda?','en':'Check my VPS'}[lang])
+    page.locator('.resource-chip').wait_for()
+    page.locator('.composer .send').click()
+    page.get_by_text('Running',exact=True).first.wait_for()
+    page.locator('.rs-follow button').first.wait_for()
+    page.locator('.composer textarea').fill('Write an example Python program')
+    assert not page.locator('.resource-chip').count()
+    check('attached')
+    assert requests.count('/api/chat') == 2
+    assert "shop.example" not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
     assert PASSWORD not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
     page.close()
     print("ok", lang, width, kind, flush=True)

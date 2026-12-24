@@ -34,6 +34,8 @@ def setup(tmp_path):
                 },
             )
         assert request.headers["authorization"] == "Bearer fake-servernet-key"
+        if request.url.path.endswith("/studio/resources") and "resources" in mode:
+            return mode["resources"](request)
         if request.url.path.endswith("/models"):
             return httpx.Response(
                 200,

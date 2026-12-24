@@ -89,7 +89,8 @@ function IntegrationCards({locale}: {locale: Locale}) {
   </>;
 }
 
-export function ConnectedServices({locale, csrf, useInChat, useSite, removed}: {
+export function ConnectedServices({locale, csrf, useInChat, useSite, removed, children}: {
+  children?:React.ReactNode;
   locale: Locale; csrf: string; useInChat?: (text: string) => void; useSite?: (entry: Site) => void; removed:(id:string)=>void;
 }) {
   const t = connectorCopy[locale];
@@ -245,6 +246,7 @@ export function ConnectedServices({locale, csrf, useInChat, useSite, removed}: {
     <header className="tool-heading">
       <div><h1 id="connections-heading">{t.heading}</h1><p>{t.intro}</p></div>
     </header>
+    {children}
     {connections && <section className="site-promo">
       <span className="model-icon"><Globe size={21}/></span>
       <div><h2>{s.title}</h2><p>{s.detail}</p><small dir="ltr">WordPress · cPanel Web Disk · SFTP</small></div>

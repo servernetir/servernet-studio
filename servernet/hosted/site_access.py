@@ -29,7 +29,7 @@ MAX_REPLY = 1024 * 1024
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    connector: str = Field(pattern=r"^[a-f0-9]{32}$")
+    connector: str = Field(pattern=r"^([a-f0-9]{32}|service-[1-9][0-9]{0,17})$")
     resource: str = Field(min_length=1, max_length=240)
 
 
