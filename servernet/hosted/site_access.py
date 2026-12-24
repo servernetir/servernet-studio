@@ -34,6 +34,8 @@ class Selection(BaseModel):
 
 
 def site_values(form, name):
+    from . import connectors
+
     user, password = form.username, form.secret.get_secret_value()
     if not user or not re.fullmatch(r"[a-zA-Z0-9_.@+-]{1,100}", user):
         raise ValueError
