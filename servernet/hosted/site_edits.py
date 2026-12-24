@@ -54,7 +54,9 @@ class Field:
             raise ValueError
         value.encode()
         if self.prop:
-            if not allowed_style(self.prop, value):
+            if not allowed_style(self.prop, value) or (
+                self.prop in DIMENSIONS and self.original.lstrip("0123456789.") != value.lstrip("0123456789.")
+            ):
                 raise ValueError
             return value
         if "<" in value or ">" in value or "{" in value or "}" in value:
@@ -96,7 +98,7 @@ class TextFields(HTMLParser):
 def fields_for(resource, source):
     if resource.endswith(".css"):
         # Never pass URLs, @ rules, comments, selectors containing attributes or arbitrary CSS.
-        if any(c in source for c in ('"', "'", "\\", "/*", "@")):
+        if "/*" in source:
             source = re.sub(r"/\*.*?\*/", lambda m: " " * len(m[0]), source, flags=re.S)
         for block in BLOCK.finditer(source):
             selector, body = block.groups()
@@ -171,7 +173,7 @@ class Review:
 
 
 def replace(source, patch, undo=False):
-    # Offsets are measured in the exact original bytes decoded as UTF-8. Never fuzzy match.
+    # Offsets are measured in the original UTF-8 document after decoding. Never fuzzy match.
     offset, result = 0, []
     for change in patch["changes"]:
         start, before, after = change["start"], change["before"], change["after"]

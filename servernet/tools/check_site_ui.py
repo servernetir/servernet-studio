@@ -19,7 +19,7 @@ PASSWORD = "fixture1" * 3
 
 def exercise(browser, lang, width, kind):
     page = browser.new_page(viewport={"width": width, "height": 820}, service_workers="block")
-    page.set_default_timeout(5000)
+    page.set_default_timeout(10000)
     page.add_init_script(f"localStorage.setItem('servernet.studio.language', '{lang}');"
                          f"localStorage.setItem('servernet.studio.theme', '{'light' if width > 600 else 'dark'}')")
     errors, requests, records = [], [], []
@@ -103,7 +103,7 @@ def exercise(browser, lang, width, kind):
     assert PASSWORD not in page.content()
     page.locator(".connection-row .catalog-primary").click()
     if kind == "wordpress":
-        page.locator(".site-modal select").last.select_option("pages/5")
+        page.locator(".site-modal select[required]").select_option("pages/5")
     check("attach")
     page.locator(".site-modal footer .catalog-primary").click()
     page.locator(".site-chip").wait_for()

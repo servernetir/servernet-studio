@@ -470,7 +470,8 @@ export function App() {
           if (name === 'done') {
             finished = true;
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
-            setMessages([...previous, {role: 'assistant', content: value.site_invalid?st.invalid:value.text, sponsor}]);
+            const reply=value.site_invalid?st.invalid:site&&!value.proposal?value.text+'\n\n'+st.noEdit:value.text;
+            setMessages([...previous, {role: 'assistant', content: reply, sponsor}]);
             if(value.proposal)setProposals(old=>[...old.slice(-9),value.proposal]);
           }
           if (name === 'error') throw new Error('Unconfirmed request');

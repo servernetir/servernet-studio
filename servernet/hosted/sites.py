@@ -141,8 +141,15 @@ class Sites:
             if action == "dismiss":
                 db.execute("DELETE FROM site_changes WHERE id=?", (identifier,))
                 return
+            # Two different proposals may refer to the same live revision. Serialize writes
+            # per connection even when separate Passenger workers receive those requests.
+            if db.execute("""SELECT 1 FROM site_changes
+                WHERE connector=? AND state='checking' AND expires>?""",
+                (record["connector"], int(time.time()))).fetchone():
+                conflict()
             # Reserve exactly once before I/O, including across Passenger workers. Never retry an unknown write.
-            db.execute("UPDATE site_changes SET state='checking' WHERE id=?", (identifier,))
+            db.execute("UPDATE site_changes SET state='checking', expires=? WHERE id=?",
+                       (int(time.time()) + 90, identifier))
         return record
 
     async def publish(self, owner, identifier, action):

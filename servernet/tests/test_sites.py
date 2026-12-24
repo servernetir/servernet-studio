@@ -269,3 +269,25 @@ def test_real_sftp_roundtrip_checks_host_key_and_symlinks(tmp_path, monkeypatch)
                 assert target.read_text() == NEW_PAGE
             assert seen == ["editor"]
     asyncio.run(exercise())
+
+
+def test_distinct_proposals_do_not_write_the_same_site_concurrently(setup, wp):
+    app, browser, _, _, _ = setup
+    header, body, data = wp
+    first = answer(browser, header, body)["proposal"]
+    second = answer(browser, header, body | {"request_id": "d" * 32})["proposal"]
+    with app.state.store.connect() as db:
+        db.execute("UPDATE site_changes SET state='checking' WHERE id=?", (first["id"],))
+    assert browser.post("/api/site-changes/" + second["id"] + "/apply", headers=header).status_code == 409
+    assert data["text"] == PAGE
+
+
+def test_revoking_the_session_forgets_its_proposals_but_preserves_the_connection(setup, wp):
+    app, browser, _, _, _ = setup
+    header, body, _ = wp
+    answer(browser, header, body)
+    assert browser.post("/api/logout", headers=header).status_code == 200
+    with app.state.store.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM site_changes").fetchone()[0] == 0
+    login(setup)
+    assert browser.get("/api/connectors").json()["data"][0]["id"] == body["site"]["connector"]
