@@ -11,7 +11,7 @@ import {inferenceCopy} from './inference-copy';
 import {connectorCopy} from './connector-copy';
 import {ConnectedServices} from './connectors';
 import {Cloud, Globe, X} from 'lucide-react';
-import {ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
+import {ResourceActions,ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
 import {resourceCopy} from './resource-copy';
 import {SiteChooser, WebsiteReview, type Attachment, type Site, type Proposal} from './sites';
 import {siteCopy} from './site-copy';
@@ -89,6 +89,7 @@ export function App() {
   const [text, setText] = useState('');
   const catalog=useResources(signed,csrf);
   const [resource,setResource]=useState('');
+  const [lastResource,setLastResource]=useState('');
   const [resourceDialog,setResourceDialog]=useState<string|null>(null);
   const [skipMatch,setSkipMatch]=useState(false);
   const rt=resourceCopy[locale];
@@ -289,6 +290,7 @@ export function App() {
   }
 
   function clearSite() {
+    setLastResource('');
     setResource('');
     setResourceDialog(null);
     setSkipMatch(false);
@@ -447,7 +449,7 @@ export function App() {
     ++requestVersion.current;
     const sponsorVersion = adsConsentVersion.current;
     const message = text.trim();
-    if(suggested)setResource(suggested);
+    setLastResource('');
     setSkipMatch(false);
     setError('');
     setBusy(true);
@@ -498,6 +500,7 @@ export function App() {
           }
           if (name === 'done') {
             finished = true;
+            setLastResource(selectedResource);
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
             const reply=value.site_invalid?st.invalid:site&&!value.proposal?value.text+'\n\n'+st.noEdit:value.text;
             setMessages([...previous, {role: 'assistant', content: reply, sponsor}]);
@@ -742,6 +745,8 @@ export function App() {
                   </div>
                 </article>{adsPilot && adsConsent && !desktopAdsUnsupported && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
               })}
+              {lastResource&&!busy&&!pending&&!site&&<ResourceActions catalog={catalog} locale={locale} source={lastResource}
+                open={setResourceDialog} edit={entry=>setSiteDialog({entry})}/>}
               {proposals.map(proposal=><WebsiteReview key={proposal.id} value={proposal} locale={locale} csrf={csrf}
                 update={state=>setProposals(old=>old.map(item=>item.id===proposal.id?{...item,state}:item))}/>)}
             </div>}

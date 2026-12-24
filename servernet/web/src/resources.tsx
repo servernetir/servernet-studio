@@ -38,20 +38,33 @@ export function matchResource(text:string,items:Resource[]):string {
   if(!items.length||!q.trim())return '';
   const mine=/\b(my|mine|our|benim|hizmetlerim|sunucum|alan adım|hostingim|vps’im)\b|(?:^|\s)(?:من|خودم|حسابم|دارم|داریم|سرویسم|سرویسام|سرورم|هاستم|دامنه‌?م|دامنم|سایتم|هام|هایم|هامو|سرورام|دامنهام|هاستام|سرویسهام)(?:\s|[؟?!،.]|$)/.test(q);
   const categories:[Kind, RegExp][]=[['dns',/\bdns\b|دی ان اس|دی‌ان‌اس/],['domain',/دامنه|دامنم|\bdomains?\b|alan ad/],
-    ['hosting',/هاست|سایتم|\b(?:hosting|website|site)s?\b|hostingim/],['gpu',/\bgpus?\b|گرافیک/],['n8n',/n8n/],
+    ['hosting',/هاست|سایت|\b(?:hosting|website|site)s?\b|hostingim/],['gpu',/\bgpus?\b|گرافیک/],['n8n',/n8n/],
     ['vps',/\bvps\b|مجازی/],['server',/سرور|\bservers?\b|sunucu/]];
   const kind=categories.find(([,r])=>r.test(q))?.[0];
   const id=q.match(/(?:#|شماره\s*|سرویس\s+|سرور\s+|هاست\s+|دامنه\s+|\b(?:service|server|vps|domain|hosting)\s+)([1-9]\d*)\b/)?.[1];
   const words=q.split(/[^a-z0-9.-]/).map(w=>w.replace(/\.$/,''));
   const named=items.filter(i=>(!kind||i.kind===kind||(kind==='server'&&['vps','gpu'].includes(i.kind)))&&
     (id?numberOf(i)===id:(i.domain||['dns','domain'].includes(i.kind))&&words.includes(label(i).toLowerCase())));
-  if(named.length===1&&(mine||id||kind||/وضعیت|مدیریت|تمدید|بررسی|چک کن|status|check|durum/.test(q)))return named[0].key;
+  if(named.length===1&&(mine||kind||/سرویس|service|شماره|وضعیت|مدیریت|تمدید|بررسی|چک کن|status|check|durum/.test(q)))return named[0].key;
+  if(words.some(w=>w.includes('.')&&items.some(i=>w===label(i).toLowerCase()))&&named.length!==1)return '';
   if(id||!mine||(!kind&&!/سرویس|خدمات|services?|hizmet/.test(q)))return '';
   if(!kind)return 'group-all';
   const matches=items.filter(i=>i.kind===kind||(kind==='server'&&['vps','gpu'].includes(i.kind)));
   if(matches.length===1)return matches[0].key;
   if(kind==='server'&&matches.some(i=>i.kind!==kind))return 'group-compute';
   return 'group-'+kind;
+}
+
+export function ResourceActions({catalog,locale,source,open,edit}:{catalog:Catalog;locale:Locale;source:string;
+  open:(key:string)=>void;edit:(site:Site)=>void}){
+  const t=resourceCopy[locale], item=catalog.items.find(i=>i.key===source);
+  const website=item&&managedSites([item])[0];
+  return <section className="rs-follow">
+    <span><Cloud size={16}/><bdi>{resourceName(source,catalog.items,locale)}</bdi></span>
+    <button type="button" className="secondary-button" onClick={()=>open(source)}>{item?t.manage:t.select}</button>
+    {website&&<button type="button" className="secondary-button" onClick={()=>edit(website)}>{t.site}</button>}
+    {item&&<a href={panel(item,locale)} target="_blank" rel="noopener noreferrer">{t.panel}<ArrowUpRight size={14}/></a>}
+  </section>;
 }
 
 export function useResources(signed:boolean,csrf:string):Catalog{

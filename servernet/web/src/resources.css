@@ -42,6 +42,11 @@
 .resource-chip button:first-child {flex:1}
 .resource-chip button>svg {flex-shrink:0}
 .resource-chip span {min-width:0}
+.rs-follow,.rs-follow span,.rs-follow a{display:flex;align-items:center;gap:8px}
+.rs-follow{margin:0 0 18px;flex-wrap:wrap;background:var(--selected);padding:12px;border-radius:14px;font-size:.83rem;color:var(--ink)}
+.rs-follow span{margin-inline-end:auto;min-width:0;overflow-wrap:anywhere}
+.rs-follow svg{flex:none}
+.rs-follow a{color:var(--accent);padding:6px;min-height:36px}
 .composer-bottom:has(.resource-launch) {flex-wrap:wrap}
 @media (max-width:480px) {
   .rs-search {flex-wrap:wrap}

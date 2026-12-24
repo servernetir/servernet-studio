@@ -153,6 +153,9 @@ def exercise(browser, lang, width, kind):
     page.locator('.resource-chip').wait_for()
     page.locator('.composer .send').click()
     page.get_by_text('Running',exact=True).first.wait_for()
+    page.locator('.rs-follow button').first.wait_for()
+    page.locator('.composer textarea').fill('Write an example Python program')
+    assert not page.locator('.resource-chip').count()
     check('attached')
     assert requests.count('/api/chat') == 2
     assert "shop.example" not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
