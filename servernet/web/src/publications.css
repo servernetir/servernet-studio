@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.laravel{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:clamp(10px,2vw,20px);margin:18px 0;min-width:0;overflow-wrap:anywhere}
+.laravel header,.laravel-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 14px}
+.laravel header small,.laravel-row>:last-child{margin-inline-start:auto}
+.laravel header>svg,.laravel a,.laravel header small{color:var(--accent)}
+.laravel iframe{width:100%;height:clamp(300px,47dvh,520px);border:1px solid var(--line);border-radius:12px;background:white}
+.laravel p{font-size:.84rem;color:var(--muted);line-height:1.75;margin-block:12px}
+.laravel select,.laravel code{padding:10px;border-radius:10px;background:var(--selected);color:var(--ink);border:1px solid var(--line);min-width:0;max-width:100%}
+.laravel code{display:block;user-select:all;word-break:break-all;text-align:center}
+.laravel a{font-size:.85rem;display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.laravel .rs-confirm{margin-top:16px}
+.laravel .rs-confirm .laravel-row{margin-bottom:0}
+.laravel .laravel-row button{white-space:normal;max-width:100%}
+.build-chip button:first-child{flex:1}
+@media(max-width:600px){.composer-bottom .builder{font-size:0;padding:7px;gap:0}.laravel .laravel-row{gap:7px}.laravel header small{font-size:.75rem}}

@@ -44,7 +44,17 @@ def panel(setup):
             payload = {"item": item | {"revision": state.get("revision", "test-revision")}}
         else:
             assert data["revision"] == "test-revision"
-            if op == "power":
+            if op == "build_check":
+                assert data["key"] == HOST["key"]
+                payload = dict(plan="sealed",files=["index.html"],domain="shop.example")
+            elif op == "build_publish":
+                assert data["plan"] == "sealed" and data["operation"] == log[-2]["operation"]
+                state["manifest"] = json.loads(base64.b64decode(data["manifest"]))
+                payload = dict(published=True, receipt="server-only")
+            elif op == "build_undo":
+                assert data["receipt"] == "server-only"
+                payload = dict(restored=True)
+            elif op == "power":
                 assert data["action"] == "reboot" and data["key"] == VPS["key"]
                 payload = {"accepted": True}
             elif op == "read":
@@ -145,3 +155,60 @@ def test_file_review_no_saved_login_and_revalidate_before_write(setup, panel, ch
         assert browser.post(path+"/apply",headers=headers).status_code in (409,404)
         assert not any(i["op"] == "write" for i in log)
     assert state["doc"] == "<h1>Old</h1>"
+
+
+DESIGN = dict(lang="fa", brand="خانه", title="تعریف ما", intro="سلام", label="هنر", about="درباره",
+              action="تماس", section="دسته‌ها", items=[dict(title="صندلی", detail="<script>alert(1)</script>")])
+
+
+@pytest.mark.parametrize("model", ["studio-free-chat", "sn-chat", "third-chat"])
+def test_signed_laravel_publication(setup, panel, model):
+    _, browser, calls, mode, _ = setup
+    header, chat, state, log = panel
+    mode["text"] = json.dumps(DESIGN, ensure_ascii=False)
+    body = chat | dict(model=model, build=dict(lang="fa"))
+    response = browser.post("/api/chat", json=body, headers=header)
+    assert response.status_code == 200 and not log and '"build":' in response.text
+    assert "shop.example" not in str(calls[-1].content)
+    info = browser.get("/api/conversations/"+chat["conversation_id"]).json()
+    draft = info["builds"][0]
+    assert draft["state"] == "draft"
+    path = "/api/publications/"+draft["id"]
+    preview = browser.get(path+"/preview")
+    assert preview.status_code == 200 and 'dir="rtl"' in preview.text and '<script>' not in preview.text
+    assert 'sandbox' in preview.headers["content-security-policy"] and "form-action 'none'" in preview.headers["content-security-policy"]
+    assert browser.post(path+"/prepare",json=dict(key=HOST["key"])).status_code == 403
+    assert browser.post(path+"/prepare",headers=header,json=dict(key=VPS["key"])).status_code == 404
+    plan = browser.post(path+"/prepare",headers=header,json=dict(key=HOST["key"])).json()
+    assert plan["target"] == "shop.example" and plan["files"] == ["index.html"]
+    assert browser.post(path+"/publish",headers=header,json=dict(approval="0"*32)).status_code == 409
+    action = dict(approval=plan["approval"])
+    assert browser.post(path+"/publish",headers=header,json=action | dict(key="service-41")).status_code == 422
+    assert not any(i["op"]=="build_publish" for i in log)
+    live = browser.post(path+"/publish",headers=header,json=action)
+    assert live.json()["state"] == "live" and "server-only" not in live.text
+    assert browser.post(path+"/publish",headers=header,json=action).status_code == 409
+    access = browser.post(path+"/inbox",headers=header).json()["pin"]
+    assert state["manifest"]["owner"] == hashlib.sha256(access.encode()).hexdigest()
+    assert state["manifest"]["page"].replace("<form ",'<form inert ') == preview.text
+    assert access not in browser.get("/api/conversations/"+chat["conversation_id"]).text
+    assert browser.post(path+"/undo",headers=header).json()["state"] == "restored"
+    assert browser.post(path+"/undo",headers=header).status_code == 409
+    assert browser.post(path+"/inbox",headers=header).status_code == 409
+    assert browser.post("/api/chat", json=body, headers=header).status_code == 200
+    assert len([i for i in log if i["op"]=="build_publish"]) == 1
+    browser.cookies.clear()
+    assert browser.get(path+"/preview").status_code == 401
+
+
+@pytest.mark.parametrize("bad", [dict(php="secret-canary"),dict(color='url(secret-canary)'),dict(title="<?php secret-canary"),dict(items=[])])
+def test_bad_publication_is_never_executed_or_echoed(setup, panel, bad):
+    _, browser, calls, mode, _ = setup
+    header, chat, state, log = panel
+    mode["text"] = json.dumps(DESIGN | bad)
+    body = chat | dict(build=dict(lang="fa"))
+    for extra in [dict(resource=HOST["key"]),dict(build=dict(lang="fa",host="evil"))]:
+        assert browser.post("/api/chat", json=body|extra, headers=header).status_code == 422
+    response = browser.post("/api/chat", json=body, headers=header)
+    assert 'build_invalid' in response.text and 'secret-canary' not in response.text and not log
+    assert not browser.get("/api/conversations/"+chat["conversation_id"]).json().get("builds")

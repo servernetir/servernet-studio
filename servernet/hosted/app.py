@@ -42,6 +42,7 @@ from servernet.hosted.connectors import install_connectors
 from servernet.hosted.site_access import Selection
 from servernet.hosted.resources import CONTEXT, install_resources
 from servernet.hosted.sites import install_sites
+from servernet.hosted.publications import Build, install_publications
 from servernet.hosted.media import (
     MAX_REQUEST,
     MEDIA_HOSTS,
@@ -358,6 +359,7 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
+    build: Build | None = None
     site: Selection | None = None
     resource: str | None = Field(default=None, pattern=CONTEXT)
     conversation_id: str = Field(pattern = r"^[a-f0-9]{32}$")
@@ -439,6 +441,11 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 ),
             }
         )
+        if response.status_code == 200 and re.fullmatch(r"/api/publications/[0-9a-f]{32}/preview", request.url.path):
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Content-Security-Policy"] = (
+                "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+            )
         return response
 
     def authenticated(request, mutate = False):
@@ -459,6 +466,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
     resources = install_resources(app, settings, store, client, authenticated, headers)
+    publications = install_publications(app, store, resources, authenticated)
     sites = install_sites(app, store, vault, authenticated, resources)
     install_gmail(app, settings, store, vault, client, authenticated)
     install_projects(app, store.projects, authenticated)
@@ -713,6 +721,9 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         row = authenticated(request)
         detail = store.conversation(row["subject"], identifier)
         detail["messages"] = media.messages(row["subject"], identifier)
+        builds = publications.recent(row, identifier)
+        if builds:
+            detail["builds"] = builds
         changes = sites.recent(row, identifier)
         if changes:
             detail["site_changes"] = changes
@@ -738,7 +749,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     @app.post("/api/chat")
     async def chat(body: ChatRequest, request: Request):
         row = authenticated(request, True)
-        if body.site and body.resource:
+        if sum(map(bool, (body.site, body.resource, body.build))) > 1:
             raise HTTPException(422, "Select a single source.")
         if body.image is not None and (
             body.model == "studio-free-chat"
@@ -751,9 +762,11 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         if replay is not None:
             return StreamingResponse(iter([event("done", replay)]), media_type = "text/event-stream")
         review = None
-        if body.site or body.resource:
+        if body.site or body.resource or body.build:
             try:
-                if body.site:
+                if body.build:
+                    review, messages, sources = publications.context(row, body)
+                elif body.site:
                     review, messages, sources = await sites.context(row, body)
                 else:
                     messages, sources = await resources.context(row, body)
@@ -788,7 +801,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 "charge_irt": 0,
                 "request_id": body.request_id,
             }
-            sites.complete(row, body, result, sources, review)
+            (publications if body.build else sites).complete(row, body, result, sources, review)
             # Never persist cards in history/idempotent replays or delay a paid reply.
             if ads and not review and not body.resource and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
                 try:
@@ -864,7 +877,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             "charge_irt": charge,
                             "request_id": body.request_id,
                         }
-                        sites.complete(row, body, result, sources, review)
+                        (publications if body.build else sites).complete(row, body, result, sources, review)
                         complete = True
                         yield event("done", result)
                         return

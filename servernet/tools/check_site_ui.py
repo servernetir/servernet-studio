@@ -18,10 +18,10 @@ PASSWORD = "fixture1" * 3
 
 
 def exercise(browser, lang, width, kind):
-    page = browser.new_page(viewport={"width": width, "height": 820}, service_workers="block")
+    page = browser.new_page(viewport={"width": width, "height": 820})
     page.set_default_timeout(10000)
-    page.add_init_script(f"localStorage.setItem('servernet.studio.language', '{lang}');"
-                         f"localStorage.setItem('servernet.studio.theme', '{'light' if width > 600 else 'dark'}')")
+    page.add_init_script(f"if(self===top)localStorage.setItem('servernet.studio.language', '{lang}');"
+                         f"if(self===top)localStorage.setItem('servernet.studio.theme', '{'light' if width > 600 else 'dark'}')")
     errors, requests, records = [], [], []
     vps = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"])
     managed = dict(key="service-32", kind="hosting", name="Example hosting", domain="shop.example",
@@ -58,8 +58,16 @@ def exercise(browser, lang, width, kind):
             return route.fulfill(json=records[0])
         if path == "/api/conversations" and req.method == "POST":
             return route.fulfill(json=dict(id=CID, title="Chat"))
+        draft = dict(id=CHANGE,brand="Atelier",state="draft")
+        prefix = f"/api/publications/{CHANGE}/"
+        if path == prefix+"preview":
+            return route.fulfill(content_type="text/html", body="<h1>Atelier</h1>")
         if path == "/api/chat":
             body = req.post_data_json
+            if "build" in body:
+                assert body["build"] == {"lang":lang} and "site" not in body and "resource" not in body
+                return route.fulfill(content_type="text/event-stream",
+                                     body="event: done\ndata: "+json.dumps(dict(text="Laravel",build=draft))+"\n\n")
             if "resource" in body:
                 assert body["resource"] == vps["key"] and "site" not in body
                 return route.fulfill(content_type="text/event-stream",body='event: done\ndata: {"text":"Running"}\n\n')
@@ -71,6 +79,10 @@ def exercise(browser, lang, width, kind):
             return route.fulfill(content_type="text/event-stream",
                                  body="event: done\ndata: " + json.dumps({"text": "OK", "proposal": card}) + "\n\n")
         routes = {
+            prefix+"prepare": dict(approval=CID,target="shop.example",files=["index.html"]),
+            prefix+"publish": draft | dict(state="live",target="shop.example"),
+            prefix+"undo": draft | dict(state="restored",target="shop.example"),
+            prefix+"inbox": dict(pin=PASSWORD),
             "/api/resources": {"items": [vps, managed, dict(key="domain-42", name="shop.example", kind="domain", status="active")]},
             "/api/resources/service-41": vps, "/api/resources/service-32": managed,
             "/api/resources/service-41/prepare/reboot": {"approval": CID, "action": "reboot", "item": vps},
@@ -89,7 +101,7 @@ def exercise(browser, lang, width, kind):
     def check(stage):
         assert page.locator("html").get_attribute("dir") == ("rtl" if lang == "fa" else "ltr")
         overflow = page.evaluate("""() => [...document.querySelectorAll(
-            'html,.site-modal,.site-promo,.connection-fields,.site-review,.connections-view,.composer,.site-chip,.site-edit,.resource-catalog,.rs-row,.rs-confirm,.rs-search'
+            'html,.site-modal,.site-promo,.connection-fields,.site-review,.connections-view,.composer,.site-chip,.site-edit,.resource-catalog,.rs-row,.rs-confirm,.rs-search,.laravel,.laravel-row'
             )].filter(e => e.clientWidth>0 && e.scrollWidth > e.clientWidth+2).map(e => [e.className,e.clientWidth,e.scrollWidth])""")
         assert not overflow, (lang, width, stage, overflow)
         if os.environ.get("STUDIO_SHOTS"):
@@ -158,6 +170,26 @@ def exercise(browser, lang, width, kind):
     assert not page.locator('.resource-chip').count()
     check('attached')
     assert requests.count('/api/chat') == 2
+    page.locator('.composer textarea').fill({'fa':'یه سایت میخوام با لاراول بساز','en':'Build me a Laravel site','tr':'Laravel sitesi yap'}[lang])
+    page.locator('.build-chip').wait_for()
+    page.locator('.composer .send').click()
+    page.locator('.laravel .inspect').click()
+    page.locator('.laravel .commit').wait_for()
+    assert page.locator('.laravel iframe').get_attribute('sandbox') == ''
+    assert not any(path.endswith('/publish') for path in requests)
+    frame = page.frame_locator(".laravel iframe")
+    frame.locator("h1").wait_for()
+    assert frame.locator("h1").evaluate("() => {try{void localStorage.length; return false}catch(e){return e.name==='SecurityError'}}")
+    check('preview')
+    page.locator('.laravel .commit').click()
+    page.locator('.laravel .inbox').click()
+    page.locator('.laravel code').wait_for()
+    check('published')
+    page.locator('.laravel .restore').click()
+    assert not any('/publications/' in path and path.endswith('/undo') for path in requests)
+    page.locator('.laravel .commit').click()
+    page.locator('.laravel[data-state=restored]').wait_for()
+    assert len([p for p in requests if p.endswith('/publish')]) == 1
     assert "shop.example" not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
     assert PASSWORD not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
     page.close()

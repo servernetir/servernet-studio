@@ -1,0 +1,24 @@
+{
+    "name": "servernet/studio-published-site",
+    "description": "Isolated customer Laravel application for ServerNet Studio",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "ext-pdo_sqlite": "*",
+        "ext-mbstring": "*",
+        "laravel/framework": "^13.0"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true,
+        "platform": {
+            "php": "8.3.29"
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/"
+        }
+    }
+}
