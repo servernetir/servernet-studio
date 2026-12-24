@@ -18,10 +18,10 @@ PASSWORD = "fixture1" * 3
 
 
 def exercise(browser, lang, width, kind):
-    page = browser.new_page(viewport={"width": width, "height": 820}, service_workers="block")
+    page = browser.new_page(viewport={"width": width, "height": 820})
     page.set_default_timeout(10000)
-    page.add_init_script(f"localStorage.setItem('servernet.studio.language', '{lang}');"
-                         f"localStorage.setItem('servernet.studio.theme', '{'light' if width > 600 else 'dark'}')")
+    page.add_init_script(f"if(self===top)localStorage.setItem('servernet.studio.language', '{lang}');"
+                         f"if(self===top)localStorage.setItem('servernet.studio.theme', '{'light' if width > 600 else 'dark'}')")
     errors, requests, records = [], [], []
     vps = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"])
     managed = dict(key="service-32", kind="hosting", name="Example hosting", domain="shop.example",
@@ -177,6 +177,9 @@ def exercise(browser, lang, width, kind):
     page.locator('.laravel .commit').wait_for()
     assert page.locator('.laravel iframe').get_attribute('sandbox') == ''
     assert not any(path.endswith('/publish') for path in requests)
+    frame = page.frame_locator(".laravel iframe")
+    frame.locator("h1").wait_for()
+    assert frame.locator("h1").evaluate("() => {try{void localStorage.length; return false}catch(e){return e.name==='SecurityError'}}")
     check('preview')
     page.locator('.laravel .commit').click()
     page.locator('.laravel .inbox').click()
