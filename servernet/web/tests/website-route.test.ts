@@ -15,10 +15,14 @@ test('domain and id',()=>{
  assert.equal(websiteRoute('روی b.test لاراول نصب کن',[a,b],a.id,[])?.preferred,'');
 });
 test('existing website',()=>{
- assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a],'',[])?.file,'index.html');
- assert.equal(websiteRoute('اینجای سایتمو میخوام اینجوری کنم',[a],'',[])?.file,'index.html');
+ assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a],'',[]),undefined);
+ assert.equal(websiteRoute('اینجای سایتمو میخوام اینجوری کنم',[a],'',[]),undefined);
  assert.equal(websiteRoute('edit my style.css',[a],'',[])?.file,'style.css');
  assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a,b],'',[]),undefined);
  assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a,b],'',[live])?.previous,'v1');
  assert.equal(websiteRoute('edit my website index.php',[a],'',[]),undefined);
 });
+test('stores start in the builder and use the explicit destination',()=>{
+ assert.equal(websiteRoute('یه فروشگاه آنلاین روی www.b.test بساز',[a,b],'',[])?.preferred,b.id);
+});
+test('simple Persian store request',()=>assert.equal(websiteRoute('یه فروشگاه درست کن',[a],'',[])?.preferred,a.id));

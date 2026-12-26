@@ -361,7 +361,7 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
-    work: Literal["vps", "wordpress", "dns","laravel"] | None = None
+    work: Literal["vps", "wordpress", "dns","laravel","website"] | None = None
     laravel_files: list[str] | None = Field(default=None,max_length=8)
     laravel_file: str | None = Field(default=None,max_length=160)
     lang: Literal["fa","en","tr"] | None = None
@@ -772,13 +772,14 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         messages, sources, replay = store.prepare_call(row["subject"], body)
         if replay is not None:
             return StreamingResponse(iter([event("done", replay)]), media_type = "text/event-stream")
+        site_request = body.work=="website" or body.build is not None
         review = None
         if body.site or body.resource or body.build:
             try:
                 if body.build:
                     review, messages, sources = publications.context(row, body)
                 elif body.work:
-                    review, messages, sources = await work.context(row, body)
+                    review, messages, sources = await work.context(row, body, publications)
                 elif body.site:
                     review, messages, sources = await sites.context(row, body)
                 else:
@@ -837,7 +838,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             json = {
                 "model": body.model,
                 "messages": messages,
-                "max_tokens": 8192 if body.build and review == "code" else 2048,
+                "max_tokens": 8192 if body.build and review == "code" else 4096 if site_request else 2048,
                 "stream": True,
                 "stream_options": {"include_usage": True},
             },
@@ -870,6 +871,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
 
         async def generate():
             content, usage, charge = "", None, None
+            truncated = False
             complete = False
             try:
                 async for line in response.aiter_lines():
@@ -890,7 +892,16 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             "charge_irt": charge,
                             "request_id": body.request_id,
                         }
-                        (work if body.work else publications if body.build else sites).complete(row, body, result, sources, review)
+                        if site_request and (truncated or not content.strip()):
+                            # Preserve the final settled usage. Never execute, auto-resubmit or echo a partial plan.
+                            lang=body.build.lang if body.build else body.lang
+                            result["text"] = {
+                                "fa":"مدل پاسخ را کامل نکرد. چیزی تغییر نکرد. درخواست را به چند بخش کوچک‌تر تقسیم کنید یا مدل دیگری انتخاب کنید.",
+                                "tr":"Model yanıtı tamamlamadı. Değişiklik yapılmadı. İsteği bölün veya başka bir model seçin."
+                            }.get(lang,"The model did not finish. Nothing changed. Split the request or select another model.")
+                            store.finish_call(row["subject"],body,result["text"],result,sources)
+                        else:
+                            (work if body.work else publications if body.build else sites).complete(row, body, result, sources, review)
                         complete = True
                         yield event("done", result)
                         return
@@ -898,6 +909,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                     if chunk.get("error"):
                         raise ValueError("Gateway reported an incomplete stream")
                     for choice in chunk.get("choices") or []:
+                        truncated |= choice.get("finish_reason") in ("length","content_filter","error")
                         text = choice.get("delta", {}).get("content") or ""
                         if isinstance(text, str):
                             content += text

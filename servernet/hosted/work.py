@@ -13,6 +13,8 @@ import time
 
 from fastapi import HTTPException, Request
 
+from . import site_assistant
+
 LARAVEL_PATH = re.compile(r"(?:routes/(?:web|api)\.php|app/(?:[A-Za-z0-9_-]+/){0,5}[A-Za-z0-9_-]+\.php|resources/views/(?:[A-Za-z0-9_-]+/){0,5}[A-Za-z0-9_-]+\.blade\.php|resources/css/(?:[A-Za-z0-9_-]+/){0,5}[A-Za-z0-9_-]+\.css|resources/js/(?:[A-Za-z0-9_-]+/){0,5}[A-Za-z0-9_-]+\.(?:js|ts|vue))")
 MUTATING = re.compile(r"systemctl (?:restart|reload|start) [a-z0-9.-]+")
 ARCHIVE_LIMIT = 4*1024*1024
@@ -217,11 +219,19 @@ class Work:
                 DELETE FROM work_plans WHERE conversation=old.id; END;
             """)
 
-    async def context(self, row, body):
+    async def context(self, row, body, publications=None):
         mode, key = body.work, body.resource
         card, revision = await self.resources.detail(row, key)
         snap = dict(card)
-        if mode == "dns" and card["kind"] == "dns":
+        if mode=="website" and card.get("website") and card["kind"]=="hosting":
+            if not revision or card.get("status")!="active" or body.laravel_file or body.laravel_files:
+                raise HTTPException(409)
+            site=await site_assistant.inspect_site(self.resources,row,body,revision,LARAVEL_PATH)
+            if site["engine"] in ("landing","empty"):
+                return publications.resume(row,body,site,card.get("domain"))
+            snap.update(site)
+            mode=body.work="wordpress" if site["engine"]=="wordpress" else "laravel"
+        elif mode == "dns" and card["kind"] == "dns":
             info = await self.resources.request(row,"dns_list",key=key)
             if info.get("domain") != card["name"] or not isinstance(info.get("records"),list):
                 raise HTTPException(409)
@@ -287,7 +297,10 @@ class Work:
             visible["inventory"].pop("version",None)
             for item in visible["inventory"].get("posts",[]):
                 item.pop("version",None)
-        prompt = PROMPT + MODES[mode] + "\n" + json.dumps({"snapshot":visible,"request":body.message},ensure_ascii=False)
+        instructions = MODES[mode]
+        if "engine" in snap:
+            instructions = site_assistant.WP if mode=="wordpress" else site_assistant.EDIT
+        prompt = PROMPT + instructions + "\n" + json.dumps({"snapshot":visible,"request":body.message},ensure_ascii=False)
         with self.store.connect() as db:
             messages,sources = self.store.projects.context(db,row["subject"],body.conversation_id,body.model,prompt)
         return (revision,snap),messages,sources
@@ -301,7 +314,7 @@ class Work:
             if not isinstance(model,dict):
                 raise ValueError()
             # Some providers return the inner example verbatim. Keep the same strict validator and consent.
-            if (body.work,model.get("action")) in (("wordpress","install"),("wordpress","install_zip"),("vps","exec"),("laravel","write"),("laravel","patch")):
+            if (body.work,model.get("action")) in (("wordpress","install"),("wordpress","install_zip"),("vps","exec"),("laravel","write"),("laravel","patch"),("laravel","revise"),("wordpress","edit"),("wordpress","create")):
                 model={"change":model}
             if set(model)=={"answer"} and isinstance(model["answer"],str):
                 result["text"]=model["answer"]
@@ -310,6 +323,8 @@ class Work:
                 if body.work=="vps" and isinstance(change,dict) and change.get("action") in ("on","off","reboot") and re.search(
                         r"systemctl|nginx|apache|php.{0,6}fpm|mariadb|mysql|redis|cron|postgres|انجین.?ایکس|آپاچی",body.message,re.I):
                     raise ValueError()
+                if "engine" in snap:
+                    change=site_assistant.resolve(change,snap)
                 validate(body.work,change,snap)
                 proposal = dict(key=body.resource,mode=body.work,revision=revision,change=change,subject=row["subject"])
                 result["text"]={"fa":"پیشنهاد آماده است. هنوز تغییری اعمال نشده است.","tr":"Öneri hazır. Henüz uygulanmadı."}.get(
@@ -332,7 +347,7 @@ class Work:
                            (identifier,row["id"],body.conversation_id,now+180,self.store.encrypt(json.dumps(proposal))))
         self.store.finish_call(row["subject"],body,result["text"],result,sources,remember)
         if proposal:
-            result["work"]=dict(id=identifier,mode=body.work,key=body.resource,target=snap.get("domain") or snap["name"],
+            result["work"]=dict(id=identifier,mode=body.work,key=body.resource,engine=snap.get("engine"),target=snap.get("domain") or snap["name"],
                                 before=snap.get("before"),change=proposal["change"],
                                 billing={k:snap[k] for k in ("off_billing","hourly_irt","restart_irt") if k in snap})
 

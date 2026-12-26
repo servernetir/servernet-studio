@@ -35,3 +35,23 @@ test('batch paths, ZIP plugins and service operations',()=>{
  assert.equal(requestWork('افزونه ZIP وردپرس را نصب کن',all,'')?.mode,'wordpress');
  assert.equal(requestWork('systemctl restart nginx',all,'')?.key,vps.key);
 });
+
+test('natural edits discover the actual site, never guess a different service',()=>{
+ const both=[...all,{...hosting,key:'service-5',domain:'blog.test'}];
+ for(const q of ['رنگ فوتر سایتم رو آبی کن','تو صفحه اصلی سایتم یه دکمه تماس بذار','صفحه خدمات را بساز','به سایتم فرم تماس اضافه کن','در وردپرس برگه درباره ما را ویرایش کن','اینجای سایتمو میخوام اینجوری کنم','change the footer on my website','sitem menü değiştir'])
+  assert.deepEqual(requestWork(q,all,''),{mode:'website',key:hosting.key,kind:'hosting'},q);
+ assert.equal(requestWork('فوتر رو عوض کن',both,'')?.key,'');
+ assert.equal(requestWork('رنگ فوتر https://www.shop.test رو عوض کن',both,'')?.key,hosting.key);
+ assert.equal(requestWork('رنگ فوتر blog.test رو عوض کن',both,hosting.key)?.key,'');
+ assert.equal(requestWork('فوتر other.test رو عوض کن',both,hosting.key)?.key,'');
+ assert.equal(requestWork('تغییر نده فقط توضیح بده چطور منو رو عوض کنم',all,''),undefined);
+ assert.equal(requestWork('یه سایت با لاراول طراحی کن',all,''),undefined);
+ assert.equal(requestWork('یه فروشگاه آنلاین بساز',all,''),undefined);
+ assert.equal(requestWork('وردپرس افزونه نصب کن',all,'')?.mode,'wordpress');
+ assert.ok(wantsProject('یه فروشگاه آنلاین بساز'));
+});
+test('store builds and existing shop edits stay separate',()=>{
+ assert.ok(wantsProject('یه فروشگاه بساز'));
+ assert.equal(requestWork('یه فروشگاه درست کن',all,''),undefined);
+ assert.equal(requestWork('قیمت فروشگاهم رو تغییر بده',all,'')?.mode,'website');
+});
