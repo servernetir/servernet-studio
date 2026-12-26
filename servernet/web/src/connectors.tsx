@@ -5,15 +5,17 @@ import type {Locale} from './copy';
 import {connectorCopy} from './connector-copy';
 import {DesktopConnection} from './desktop-connection';
 import {inferenceCopy} from './inference-copy';
+import {SiteConnect, isSite, type Site, type SiteKind} from './sites';
+import {siteCopy} from './site-copy';
 import './connectors.css';
 
 const kinds = ['ssh', 'https_token', 'gmail'] as const;
-const icons = {ssh: Server, https_token: Globe, gmail: Mail};
+const icons = {ssh: Server, https_token: Globe, gmail: Mail, wordpress: Globe, webdisk: Server, sftp: Server};
 type Kind = typeof kinds[number];
 type ManualKind = 'ssh' | 'https_token';
 type Connector = {
   id: string;
-  kind: Kind;
+  kind: Kind | SiteKind;
   name: string;
   target: string;
   port: number | null;
@@ -87,8 +89,14 @@ function IntegrationCards({locale}: {locale: Locale}) {
   </>;
 }
 
-export function ConnectedServices({locale, csrf, useInChat}: {locale: Locale; csrf: string; useInChat?: (text: string) => void}) {
+export function ConnectedServices({locale, csrf, useInChat, useSite, removed, children}: {
+  children?:React.ReactNode;
+  locale: Locale; csrf: string; useInChat?: (text: string) => void; useSite?: (entry: Site) => void; removed:(id:string)=>void;
+}) {
   const t = connectorCopy[locale];
+  const s = siteCopy[locale];
+  const [addingSite,setAddingSite] = useState(false);
+  const [siteNotice,setSiteNotice] = useState<'tested'|'checkFailed'|null>(null);
   const [connections, setConnections] = useState<ConnectorList | null>(null);
   const [error, setError] = useState<ReturnType<typeof errorKey> | null>(null);
   const [notice, setNotice] = useState<'added' | 'removed' | 'gmailSuccess' | 'gmailError' | 'gmailDenied' | 'gmailRemoveGrant' | null>(null);
@@ -133,12 +141,25 @@ export function ConnectedServices({locale, csrf, useInChat}: {locale: Locale; cs
     setPending({id, action});
     setError(null);
     setNotice(null);
+    setSiteNotice(null);
     try { await work(); }
     catch (problem) { setError(errorKey(problem)); }
     finally {
       inFlight.current = false;
       setPending(null);
     }
+  }
+
+  function saveSite(body:object) {
+    void run('', 'save', async () => {
+      const entry=await request<Connector>('', {method:'POST',csrf,body});
+      setOrReplace(entry);
+      setAddingSite(false);
+      setSiteNotice('checkFailed');
+      const tested=await request<Connector>('/'+encodeURIComponent(entry.id)+'/check',{method:'POST',csrf});
+      setOrReplace(tested);
+      if(tested.status==='connected')setSiteNotice('tested');
+    });
   }
 
   function save(event: FormEvent<HTMLFormElement>, kind: ManualKind) {
@@ -186,6 +207,7 @@ export function ConnectedServices({locale, csrf, useInChat}: {locale: Locale; cs
     void run(entry.id, 'remove', async () => {
       const result = await request<{provider_revoked?: boolean}>('/' + encodeURIComponent(entry.id), {method: 'DELETE', csrf});
       setConnections(current => current && {...current, data: current.data.filter(record => record.id !== entry.id)});
+      removed(entry.id);
       setConfirm(null);
       setNotice(result.provider_revoked === false ? 'gmailRemoveGrant' : 'removed');
     });
@@ -224,10 +246,20 @@ export function ConnectedServices({locale, csrf, useInChat}: {locale: Locale; cs
     <header className="tool-heading">
       <div><h1 id="connections-heading">{t.heading}</h1><p>{t.intro}</p></div>
     </header>
+    {children}
+    {connections && <section className="site-promo">
+      <span className="model-icon"><Globe size={21}/></span>
+      <div><h2>{s.title}</h2><p>{s.detail}</p><small dir="ltr">WordPress · cPanel Web Disk · SFTP</small></div>
+      <button type="button" className="secondary-button catalog-primary" disabled={!!pending}
+        onClick={()=>{setForm(null);setError(null);setAddingSite(true);}}><Plus size={16}/>{s.add}</button>
+    </section>}
+    {addingSite&&<SiteConnect locale={locale} pending={!!pending} save={saveSite} error={error?t[error]:undefined}
+      close={()=>{setAddingSite(false);setError(null);}}/>}
+    {siteNotice&&!pending&&<p className="connections-status" role="status">{s[siteNotice]}</p>}
     {notice && <p className="connections-status" role={notice === 'gmailError' ? 'alert' : 'status'}>{t[notice]}
       {(notice === 'gmailRemoveGrant' || notice === 'gmailError') && <> <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">{t.googleGrants}</a></>}
     </p>}
-    {error && <p className="notice" role="alert">{t[error]}</p>}
+    {error && !addingSite && <p className="notice" role="alert">{t[error]}</p>}
     {!connections ? error
       ? <button type="button" className="secondary-button" onClick={() => {setError(null); setLoad(count => count + 1);}}>{t.retry}</button>
       : <p className="connections-status" role="status">{t.loading}</p>
@@ -243,7 +275,8 @@ export function ConnectedServices({locale, csrf, useInChat}: {locale: Locale; cs
                   <div>
                     <div className="connection-title"><strong dir="auto">{entry.name}</strong><span role="status" data-status={entry.status}>{t[entry.status]}</span></div>
                     {entry.kind !== 'gmail' && <bdi className="connection-target" dir="ltr">
-                      {entry.username ? entry.username + '@' : ''}{entry.target}{entry.port ? ':' + entry.port : ''}
+                      {isSite(entry) ? <>{s[entry.kind]} · {entry.target}</> :
+                        <>{entry.username ? entry.username + '@' : ''}{entry.target}{entry.port ? ':' + entry.port : ''}</>}
                     </bdi>}
                     {entry.last_checked_at && <small>{t.lastChecked} · <CheckTime value={entry.last_checked_at} locale={locale}/></small>}
                     {unread[entry.id] !== undefined && <small role="status">{t.unread} · {new Intl.NumberFormat(locale).format(unread[entry.id])}</small>}
@@ -256,7 +289,9 @@ export function ConnectedServices({locale, csrf, useInChat}: {locale: Locale; cs
                     {pending?.id === entry.id ? t.removing : t.revoke}
                   </button>
                 </div> : <div className="connection-actions">
-                  {useInChat && (entry.kind === 'gmail' ? unread[entry.id] !== undefined : entry.last_checked_at !== null) &&
+                  {useSite && isSite(entry) && entry.status==='connected' &&
+                    <button type="button" className="secondary-button catalog-primary" onClick={()=>useSite(entry)} disabled={!!pending}>{s.choose}</button>}
+                  {useInChat && !isSite(entry) && (entry.kind === 'gmail' ? unread[entry.id] !== undefined : entry.last_checked_at !== null) &&
                     <button type="button" className="secondary-button" onClick={() => shareResult(entry)} disabled={!!pending}>{t.useInChat}</button>}
                   <button type="button" className="secondary-button" onClick={() => check(entry)} disabled={!!pending}>
                     {pending?.id === entry.id ? t.checking : entry.kind === 'gmail' ? t.checkInbox : t.check}

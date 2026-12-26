@@ -10,6 +10,16 @@ import {ImageAttachment, ImageAttachmentPreview, MediaComposer, MediaResult, Thi
 import {inferenceCopy} from './inference-copy';
 import {connectorCopy} from './connector-copy';
 import {ConnectedServices} from './connectors';
+import {Cloud, Globe, X} from 'lucide-react';
+import {ResourceActions,ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
+import {PanelsTopLeft} from 'lucide-react';
+import {laravelFiles,requestWork,wantsProject} from './work-route';
+import {WorkPlan,labels,type Plan} from './work';
+import {websiteRoute} from './website-route';
+import {Publication,publishing,type Draft} from './publications';
+import {resourceCopy} from './resource-copy';
+import {SiteChooser, WebsiteReview, type Attachment, type Site, type Proposal} from './sites';
+import {siteCopy} from './site-copy';
 import {AdsEntry} from './ads-entry';
 import {Offers, AdsPanel, SponsorCard, adsTitle, type Sponsor} from './ads';
 import {projectCopy} from './project-copy';
@@ -78,7 +88,33 @@ export function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [active, setActive] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [site, setSite] = useState<Attachment|null>(null);
+  const [siteDialog,setSiteDialog] = useState<{entry:Site|null}|null>(null);
+  const [proposals,setProposals] = useState<Proposal[]>([]);
   const [text, setText] = useState('');
+  const catalog=useResources(signed,csrf);
+  const [resource,setResource]=useState('');
+  const [lastResource,setLastResource]=useState('');
+  const [resourceDialog,setResourceDialog]=useState<string|null>(null);
+  const [skipMatch,setSkipMatch]=useState(false);
+  const rt=resourceCopy[locale];
+  const suggested=useMemo(()=>!site&&!skipMatch&&!resource?matchResource(text,catalog.items):'',[site,skipMatch,resource,text,catalog.items]);
+  const [builds,setBuilds]=useState<Draft[]>([]);
+  const [builder,setBuilder]=useState('');
+  const [job,setJob]=useState<Plan|null>(null);
+  const [custom,setCustom]=useState<boolean|null>(null);
+  const task=site||builder||skipMatch?undefined:requestWork(text,catalog.items,resource);
+  const hosts=managedSites(catalog.items);
+  const sourcePaths=task?.mode==='laravel'?laravelFiles(text):[];
+  const route=task||site||builder||skipMatch||resource&&!hosts.some(h=>h.id===resource)?undefined:websiteRoute(text,hosts,resource,builds);
+  const autoHost=hosts.find(h=>h.id===route?.host);
+  const currentSite=site||(autoHost&&route?.file?{...autoHost,title:route.file,resource:route.file}:null);
+  const prior=builder==='new'?'':builder||route?.previous;
+  const designing=!currentSite&&(!!builder||!!route);
+  const selectedResource=currentSite||designing?'':task?.key||resource||suggested;
+  const isProject=!!builds.find(d=>d.id===prior)?.files||(custom??wantsProject(text));
+  const destination=builder?hosts.find(h=>h.target===builds.find(d=>d.id===builder)?.target)?.id||resource||undefined:route?.preferred;
+  const bt=publishing[locale];
   const [image, setImage] = useState<string|null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -91,6 +127,7 @@ export function App() {
   const mediaChecks = useRef(new Set<string>());
 
   const t = copy[locale];
+  const st = siteCopy[locale];
   const w = workspaceCopy[locale];
   const f = inferenceCopy[locale];
   const p = projectCopy[locale];
@@ -139,7 +176,7 @@ export function App() {
   useEffect(() => {
     const panel=conversationBody.current;
     if (panel && stickToBottom.current) panel.scrollTop=panel.scrollHeight;
-  }, [messages, view]);
+  }, [messages, view, proposals]);
 
   useEffect(() => {
     if (!signed) return;
@@ -272,6 +309,45 @@ export function App() {
     navigate('chat');
   }
 
+  function clearSite() {
+    setJob(null);setCustom(null);setBuilds([]);
+    setBuilder('');
+    setLastResource('');
+    setResource('');
+    setResourceDialog(null);
+    setSkipMatch(false);
+    setSite(null);
+    setSiteDialog(null);
+    setProposals([]);
+  }
+
+  function attachSite(selected:Attachment) {
+    if(busy||pending)return;
+    ++requestVersion.current;
+    setSiteDialog(null);
+    setBuilder('');
+    setSite(selected);
+    setResource('');
+    setError('');
+    if(currentModel?.category!=='chat')setModel(selectableModels.find(entry=>entry.category==='chat')?.id??'');
+    navigate('chat');
+    requestAnimationFrame(()=>input.current?.focus());
+  }
+
+  function chooseResource(key:string) {
+    if(busy||pending)return;
+    ++requestVersion.current;
+    setResourceDialog(null);
+    setSite(null);
+    setBuilder('');
+    setResource(key);
+    setSkipMatch(false);
+    setError('');
+    if(currentModel?.category!=='chat')setModel(selectableModels.find(entry=>entry.category==='chat')?.id??'');
+    navigate('chat');
+    requestAnimationFrame(()=>input.current?.focus());
+  }
+
   useEffect(() => {
     if (!signed) return;
     const acceptCapture = (event: MessageEvent) => {
@@ -334,6 +410,8 @@ export function App() {
       const detail = await (await api('/api/conversations/' + chat.id)).json();
       if (version !== requestVersion.current) return;
       setActive(chat.id);
+      clearSite();
+      setProposals(detail.site_changes??[]);setBuilds(detail.builds??[]);
       const ownerProject = detail.project_id ?? chat.project_id ?? null;
       if (chatProjectId !== ownerProject) {
         setText('');
@@ -351,6 +429,7 @@ export function App() {
 
   function fresh(projectId: string | null = null) {
     if (busy) return;
+    clearSite();
     ++requestVersion.current;
     setActive('');
     setChatProjectId(projectId);
@@ -393,7 +472,12 @@ export function App() {
     if (busy || pending || !model || !text.trim() || (image && !currentModel?.vision)) return;
     ++requestVersion.current;
     const sponsorVersion = adsConsentVersion.current;
+    if(task&&!task.key){setResourceDialog('');return;}
+    if(sourcePaths.length&&!window.confirm(labels[locale].share+'\n'+sourcePaths.join('\n')+' · '+selectedResource))return;
+    setJob(null);setCustom(null);
     const message = text.trim();
+    setLastResource('');
+    setSkipMatch(false);
     setError('');
     setBusy(true);
     setText('');
@@ -416,7 +500,10 @@ export function App() {
       const requestId = crypto.randomUUID().replaceAll('-', '');
       const response = await api('/api/chat', {
         method: 'POST',
-        body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{})}),
+        body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{}),
+          ...(designing?{build:{lang:locale,...(isProject?{custom:true}:{}),...(prior?{previous:prior}:{})}}:{}),
+          ...(selectedResource?{resource:selectedResource,...(task?.key?{work:task.mode,lang:locale,...(sourcePaths.length?{laravel_files:sourcePaths}:{})}:{})}:{}),
+          ...(currentSite?{site:{connector:currentSite.id,resource:currentSite.resource}}:{})}),
       });
       const reader = response.body!.getReader();
       const decoder = new TextDecoder();
@@ -441,8 +528,14 @@ export function App() {
           }
           if (name === 'done') {
             finished = true;
+            setLastResource(selectedResource);
+            if(value.work)setJob(value.work);
+            if(designing)setBuilder('');
+            if(value.build)setBuilds(old=>[...old.slice(-9),{...value.build,preferred:destination}]);
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
-            setMessages([...previous, {role: 'assistant', content: value.text, sponsor}]);
+            const reply=value.site_invalid?st.invalid:site&&!value.proposal?value.text+'\n\n'+st.noEdit:value.text;
+            setMessages([...previous, {role: 'assistant', content: reply, sponsor}]);
+            if(value.proposal)setProposals(old=>[...old.slice(-9),value.proposal]);
           }
           if (name === 'error') throw new Error('Unconfirmed request');
         }
@@ -453,10 +546,22 @@ export function App() {
       await refresh();
     } catch (failure) {
       fail(failure);
+      if(selectedResource && failure instanceof ApiError && [403,404,422,429,502].includes(failure.status)){
+        setError(failure.status===403?rt.relog:rt.failed);
+        catalog.refresh();
+      }
+      if(currentSite && failure instanceof ApiError && [404,422,429,502].includes(failure.status)){
+        setError(failure.status===429?st.limit:st.error);
+      }
       if (id) {
         try {
           const detail = await (await api('/api/conversations/' + id)).json();
           setPending(Boolean(detail.pending));
+          setProposals(detail.site_changes??[]);setBuilds(detail.builds??[]);
+          if((currentSite||designing||selectedResource)&&!detail.pending&&!finished&&failure instanceof ApiError&&[403,404,422,429,502].includes(failure.status)){
+            setText(message);
+            setImage(sentImage);
+          }
           setMessages(detail.messages);
         } catch {
           setPending(true);
@@ -519,6 +624,7 @@ export function App() {
       await api('/api/logout', {method: 'POST'});
       ++requestVersion.current;
       setSigned(false);
+      clearSite();
       setAdsPilot(false);
       applyAdsConsent(false);
       setAccount(null);
@@ -622,7 +728,11 @@ export function App() {
         </div>
       </header>
       {view === 'library' ? <ConversationLibrary locale={locale} chats={chats} busy={busy} open={open}/>
-        : view === 'connectors' ? <ConnectedServices locale={locale} csrf={csrf} useInChat={!busy && !pending ? useConnectionResult : undefined}/>
+        : view === 'connectors' ? <ConnectedServices locale={locale} csrf={csrf} useInChat={!busy && !pending ? useConnectionResult : undefined}
+          useSite={!busy && !pending ? entry=>setSiteDialog({entry}) : undefined}
+          removed={id=>{if(site?.id===id)setSite(null);setProposals(old=>old.filter(item=>item.connector!==id));}}>
+            <ResourceList locale={locale} catalog={catalog} open={setResourceDialog} choose={chooseResource}/>
+          </ConnectedServices>
         : view === 'ads' ? adsPilot ? <AdsPanel balance={account?.wallet.available} locale={locale} csrf={csrf} desktop={desktopAdsUnsupported} onPreference={applyAdsConsent}/> : <div className="notice">{t.error}</div>
         : view === 'projects' ? pageProject
           ? <ProjectFolder key={pageProject.id} locale={locale} project={pageProject} conversations={currentProjectChats} busy={busy} openChat={open}
@@ -640,15 +750,17 @@ export function App() {
           }}>
             {messages.length === 0 ? <div className="welcome">
               <span className="welcome-icon">{chatProject ? <FolderOpen size={28} aria-hidden="true"/> : <img src="/servernet.svg" alt=""/>}</span>
-              <h1 dir="auto">{chatProject?.name ?? t.title}</h1>
-              <p>{chatProject ? p.projectEmpty : t.subtitle}</p>
-              <div className="suggestions">
+              <h1 dir="auto">{site?.name ?? chatProject?.name ?? t.title}</h1>
+              <p>{site?st.prompt:chatProject ? p.projectEmpty : t.subtitle}</p>
+              {site?<button type="button" className="secondary-button site-example" disabled={!model} onClick={()=>{
+                setText(site.resource.endsWith('.css')?st.style:st.example);input.current?.focus();
+              }}><Lightbulb size={17}/>{site.resource.endsWith('.css')?st.style:st.example}</button>:<div className="suggestions">
                 {[MessageSquare, Code2, Lightbulb].map((Icon, index) => <button type="button" key={index}
                   onClick={() => { setText(t.prompts[index]); input.current?.focus(); }} disabled={!model}>
                   <Icon size={18}/><span>{t.ideas[index]}</span><ArrowUpRight size={15}/>
                 </button>)}
-              </div>
-              {adsPilot&&!desktopAdsUnsupported&&!chatProjectId&&!active&&<Offers locale={locale} csrf={csrf} enabled={adsConsent} onPreference={applyAdsConsent}/>}
+              </div>}
+              {!site&&adsPilot&&!desktopAdsUnsupported&&!chatProjectId&&!active&&<Offers locale={locale} csrf={csrf} enabled={adsConsent} onPreference={applyAdsConsent}/>}
             </div> : <div className="messages">
               {messages.map((message, index) => {
                 const media = message.media;
@@ -664,6 +776,14 @@ export function App() {
                   </div>
                 </article>{adsPilot && adsConsent && !desktopAdsUnsupported && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
               })}
+              {job&&!busy&&!pending&&<WorkPlan key={job.id} plan={job} locale={locale} csrf={csrf} close={()=>setJob(null)}/>}
+              {lastResource&&!busy&&!pending&&!site&&<ResourceActions catalog={catalog} locale={locale} source={lastResource}
+                open={setResourceDialog} edit={entry=>setSiteDialog({entry})}/>}
+              {builds.map(d=><Publication key={d.id} draft={d} locale={locale} catalog={catalog} csrf={csrf} disabled={busy||pending}
+                revise={()=>{setSite(null);setResource('');setBuilder(d.id);input.current?.focus();}}
+                change={next=>setBuilds(old=>old.map(item=>item.id===next.id?next:item))}/>)}
+              {proposals.map(proposal=><WebsiteReview key={proposal.id} value={proposal} locale={locale} csrf={csrf}
+                update={state=>setProposals(old=>old.map(item=>item.id===proposal.id?{...item,state}:item))}/>)}
             </div>}
           </div>
           <div className="composer-area">
@@ -679,7 +799,24 @@ export function App() {
               <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
               {image&&<ImageAttachmentPreview locale={locale} source={image} remove={()=>setImage(null)}/>}
               {image&&!currentModel?.vision&&<div className="notice">{f.useVision}</div>}
-              <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={t.placeholder} aria-label={t.placeholder}
+              {designing&&<label className="work-option"><input type="checkbox" checked={isProject} disabled={busy||!!builds.find(d=>d.id===prior)?.files} onChange={e=>setCustom(e.target.checked)}/> {labels[locale].custom}</label>}
+              {designing&&<div className="site-chip build-chip"><button type="button" onClick={()=>input.current?.focus()}>
+                <PanelsTopLeft size={17}/><span>{prior?bt.edit+' · '+builds.find(d=>d.id===prior)?.brand:bt.mode}{destination?' · '+hosts.find(h=>h.id===destination)?.target:''}</span></button>
+                <button type="button" disabled={busy} onClick={()=>{setBuilder('');setCustom(null);setSkipMatch(true);}} aria-label={bt.cancel}><X size={16}/></button></div>}
+              {selectedResource&&<div className="site-chip resource-chip">
+                <button type="button" disabled={busy||pending} title={rt.manage} onClick={()=>setResourceDialog(selectedResource)}>
+                  <Cloud size={17}/><span><small>{task?.key?task.mode.toUpperCase():suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
+                </button>
+                <button type="button" onClick={()=>{setResource('');setError('');setSkipMatch(true);}} disabled={busy} aria-label={rt.remove}><X size={16}/></button>
+              </div>}
+              {currentSite&&<div className="site-chip">
+                <button type="button" disabled={busy||pending} title={st.select} onClick={()=>setSiteDialog({entry:null})}>
+                  <Globe size={16}/><span><bdi>{currentSite.name}</bdi> · <bdi dir="ltr">{currentSite.target} / {currentSite.resource}</bdi>
+                  {currentSite.title!==currentSite.resource&&<> · <bdi>{currentSite.title}</bdi></>}</span>
+                </button>
+                <button type="button" onClick={()=>{setSite(null);setSkipMatch(!site);setError('');}} disabled={busy} aria-label={st.detach}><X size={16}/></button>
+              </div>}
+              <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={site?st.prompt:designing?bt.tip:t.placeholder} aria-label={t.placeholder}
                 maxLength={8000} rows={2} disabled={busy || pending || !model} onKeyDown={event => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -687,6 +824,12 @@ export function App() {
                   }
                 }}/>
               <div className="composer-bottom">
+                {!site&&<button type="button" className="resource-launch" aria-haspopup="dialog" disabled={busy||pending} title={rt.title}
+                  onClick={()=>setResourceDialog('')}><Cloud size={17}/>{rt.short}</button>}
+                {!site&&<button type="button" className="site-launch" aria-haspopup="dialog" disabled={busy||pending}
+                  onClick={()=>setSiteDialog({entry:null})}><Globe size={17}/>{st.site}</button>}
+                {!site&&<button type="button" className="resource-launch builder" disabled={busy||pending} title={bt.start} aria-label={bt.start}
+                  onClick={()=>{if(!hosts.some(h=>h.id===resource))setResource('');setBuilder('new');input.current?.focus();}}><PanelsTopLeft size={17}/>Laravel</button>}
                 {visionModel&&<ImageAttachment locale={locale} disabled={busy||pending||!model} attach={file=>{void attach(file);}}/>}
                 <button type="submit" className="send" aria-label={t.send} title={t.send}
                   disabled={busy || pending || !model || !text.trim() || Boolean(image&&!currentModel?.vision)}><ArrowUp size={19}/></button>
@@ -697,6 +840,10 @@ export function App() {
         </>}
       {view !== 'chat' && error && <div className="workspace-error notice" role="alert">{error}</div>}
     </main>
+    {resourceDialog!==null&&<ResourceDialog locale={locale} csrf={csrf} catalog={catalog} initial={resourceDialog}
+      choose={chooseResource} close={()=>setResourceDialog(null)} edit={entry=>{setResourceDialog(null);setSiteDialog({entry});}}/>}
+    {siteDialog&&<SiteChooser initial={siteDialog.entry} managed={managedSites(catalog.items)} locale={locale} csrf={csrf} attach={attachSite}
+      manage={()=>{setSiteDialog(null);navigate('connectors');}} close={()=>setSiteDialog(null)}/>}
     {dialog?.kind === 'project' && <ProjectDialog locale={locale} project={dialog.project} save={saveProject} close={() => setDialog(null)}/>}
     {dialog?.kind === 'history' && historyTurns !== null && <HistoryDialog locale={locale} historyTurns={historyTurns}
       save={saveHistory} close={() => setDialog(null)}/>}

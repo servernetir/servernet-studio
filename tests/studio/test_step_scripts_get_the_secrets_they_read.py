@@ -253,7 +253,30 @@ def _allowed_shapes(key: str) -> set[str]:
     return shapes
 
 
+# Distinct ServerNet release identities. Check exact whole expressions per workflow.
+# The shared APPLE_ID and APPLE_TEAM_ID mappings in upstream jobs remain unchanged.
+_SERVERNET_SIGNING = {
+    "servernet-desktop.yml": {
+        "CSC_LINK": {"secrets.SERVERNET_MAC_CSC_LINK","secrets.SERVERNET_WIN_CSC_LINK"},
+        "CSC_KEY_PASSWORD": {"secrets.SERVERNET_MAC_CSC_PASSWORD","secrets.SERVERNET_WIN_CSC_PASSWORD"},
+        "APPLE_ID": {"secrets.SERVERNET_APPLE_ID"},
+        "APPLE_APP_SPECIFIC_PASSWORD": {"secrets.SERVERNET_APPLE_APP_PASSWORD"},
+        "APPLE_TEAM_ID": {"secrets.SERVERNET_APPLE_TEAM_ID"},
+    },
+    "servernet-signing-readiness.yml": {
+        "WINDOWS_CONFIGURED": {"secrets.SERVERNET_WIN_CSC_LINK != '' && secrets.SERVERNET_WIN_CSC_PASSWORD != '' && vars.SERVERNET_WINDOWS_PUBLISHER != ''"},
+        "MAC_CONFIGURED": {"secrets.SERVERNET_MAC_CSC_LINK != '' && secrets.SERVERNET_MAC_CSC_PASSWORD != '' && secrets.SERVERNET_APPLE_ID != '' && secrets.SERVERNET_APPLE_APP_PASSWORD != '' && secrets.SERVERNET_APPLE_TEAM_ID != ''"},
+    },
+}
+
+
 def _check_mapping(key, value, job, name, wrong):
+    allowed = _SERVERNET_SIGNING.get(name, {}).get(key)
+    if allowed:
+        whole = _WHOLE_EXPRESSION.fullmatch(value) if isinstance(value, str) else None
+        if not whole or " ".join(whole.group(1).split()) not in allowed:
+            wrong.append(f"{name}: wrong signing source for {key}")
+        return
     before = len(wrong)
     _check_source(key, value, job, name, wrong)
     known = key in _SECRET_FOR or key in _INDEXED_FOR
@@ -432,3 +455,22 @@ def test_the_whole_value_must_be_the_expression():
         assert _misdrawn(doc(altered), "w") == [
             f"w: DOCKER_API_KEY is {altered!r}, which is not a single ${{{{ }}}} expression"
         ]
+
+def test_servernet_signing_sources_are_bound_to_the_runner():
+    doc = yaml.safe_load(next(p for p in WORKFLOWS if p.name == "servernet-desktop.yml").read_text(encoding = "utf-8"))
+    seen = set()
+    for step in doc["jobs"]["packages"]["steps"]:
+        env = step.get("env") or {}
+        if "CSC_LINK" not in env:
+            continue
+        guard = step["if"]
+        assert "github.event_name == 'workflow_dispatch'" in guard and "github.ref == 'refs/heads/develop'" in guard
+        os_name = "MAC" if "runner.os == 'macOS'" in guard else "WIN"
+        if os_name == "WIN":
+            assert "runner.os == 'Windows'" in guard and not any(k.startswith("APPLE_") for k in env)
+        for key, suffix in (("CSC_LINK","LINK"),("CSC_KEY_PASSWORD","PASSWORD")):
+            assert _WHOLE_EXPRESSION.fullmatch(env[key]).group(1).strip() == f"secrets.SERVERNET_{os_name}_CSC_{suffix}"
+        seen.add(os_name)
+    assert seen == {"WIN","MAC"}
+    assert _misdrawn({"env": {"APPLE_ID": "junk"}}, "servernet-desktop.yml")
+    assert _misdrawn({"env": {"MAC_CONFIGURED": "true"}}, "servernet-signing-readiness.yml")

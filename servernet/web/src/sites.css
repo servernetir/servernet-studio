@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.site-promo,.site-review,.site-modal{
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;
+  padding:clamp(16px,2.4vw,25px);box-shadow:var(--shadow);overflow-wrap:anywhere;
+}
+.site-promo{
+  display:flex;gap:14px;align-items:center;margin-bottom:24px;
+  background:linear-gradient(112deg,var(--surface),color-mix(in srgb,var(--surface) 72%,var(--ambient)));
+}
+.site-promo>div{flex:1;min-width:0}
+.site-promo .model-icon{align-self:flex-start;border-radius:14px;background:var(--selected)}
+.site-promo h2,.site-modal h2{font-size:1.04rem;line-height:1.6}
+.site-promo small,.site-path{font:500 12px/1.6 ui-monospace,monospace;color:var(--accent)}
+.site-promo p,.site-modal p,.site-review p{
+  margin-block:6px 10px;line-height:1.85;color:var(--muted);font-size:.84rem;
+}
+.site-modal{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 30px);overscroll-behavior:contain}
+.site-modal::backdrop{background:#030b1a96;backdrop-filter:blur(6px)}
+.site-modal header,.site-review header,.site-modal footer,.site-review footer,.site-safety{
+  display:flex;align-items:center;gap:10px;
+}
+.site-modal header{margin-bottom:18px}
+.site-modal header .icon-button{margin-inline-start:auto}
+.site-modal header>svg,.site-review header>svg,.site-safety svg{color:var(--accent);flex:none}
+.site-modal footer,.site-review footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
+.site-modal .connection-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.site-modal>.connection-fields{grid-template-columns:minmax(0,1fr)}
+.site-modal .connection-fields :is(input,select){min-width:0;max-width:100%}
+.site-methods{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--background);margin-bottom:12px}
+.site-methods button{
+  background:transparent;color:var(--muted);border-radius:9px;min-height:40px;padding:6px;
+  font-size:.8rem;flex:1;overflow-wrap:anywhere;
+}
+.site-methods [aria-pressed=true]{background:var(--button);color:white;box-shadow:var(--shadow)}
+.site-safety{background:var(--selected);padding:10px 12px;border-radius:12px;align-items:flex-start}
+.site-safety svg{margin-top:3px}
+.site-promo .catalog-primary,.site-review .catalog-primary,.site-modal .catalog-primary,.connection-actions .catalog-primary{
+  background:var(--button);color:white;border-color:transparent;
+}
+.site-modal [role=alert]{color:var(--ink);border-inline-start:3px solid #d98448;padding-inline-start:10px}
+.site-chip,.site-launch,.site-chip button{display:flex;align-items:center;min-width:0;gap:7px}
+.site-chip,.site-launch{background:var(--selected);border-radius:10px}
+.site-launch,.site-chip button{color:var(--accent);font-size:.81rem;min-height:36px;padding:5px 12px}
+.site-launch{margin-inline-end:auto}
+.site-chip{margin-bottom:7px;justify-content:space-between}
+.site-chip button{background:transparent;text-align:start}
+.site-chip button span{overflow-wrap:anywhere}
+.site-chip button:hover,.site-launch:hover{background:var(--hover);border-radius:10px}
+.site-example{margin-top:22px;max-width:100%;height:auto;white-space:normal}
+.site-review{margin:8px 0 14px;font-size:.87rem}
+.site-review header{flex-wrap:wrap}
+.site-review header bdi{color:var(--muted);margin-inline-start:auto}
+.site-path{margin-block:6px 14px}
+.site-edit{border-top:1px solid var(--line);padding-block:12px;display:grid;gap:5px}
+.site-edit small{color:var(--muted);font-family:ui-monospace,monospace}
+.site-edit div{display:grid;grid-template-columns:minmax(72px,auto) 1fr;gap:12px;padding:9px 11px;background:var(--hover);border-radius:8px;line-height:1.85}
+.site-edit div:last-child{background:color-mix(in srgb,#32af81 12%,transparent)}
+.site-edit span{font-size:.75rem;color:var(--muted)}
+.site-edit bdi{white-space:pre-wrap;min-width:0}
+.site-review[data-state=applied],.site-review[data-state=undone]{border-inline-start:3px solid #32af81}
+@media(max-width:580px){
+  .site-promo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+  .site-promo button{grid-column:1/-1;justify-content:center}
+  .site-modal .connection-fields{grid-template-columns:minmax(0,1fr)}
+  .site-methods button{font-size:.74rem;line-height:1.5}
+  .site-modal footer button{flex:1;justify-content:center;min-height:42px}
+  .site-edit div{grid-template-columns:minmax(0,1fr);gap:1px}
+  .site-chip button span{max-height:68px;overflow:auto}
+}

@@ -232,12 +232,15 @@ async def _until_queued(
     timeout = 5.0,
 ):
     """Wait for ``task`` to reach the admission queue; a fixed 0.1 s sleep raced the handler on a loaded runner."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
-    while _snapshot(key).queued < n:
-        assert not task.done(), "the request finished without queueing"
-        assert loop.time() < deadline, _snapshot(key)
-        await asyncio.sleep(0.01)
+    async def wait_for_queue():
+        while _snapshot(key).queued < n:
+            assert not task.done(), "the request finished without queueing"
+            await asyncio.sleep(0.01)
+
+    try:
+        await asyncio.wait_for(wait_for_queue(), timeout = timeout)
+    except asyncio.TimeoutError:
+        pytest.fail(f"admission queue did not reach {n}: {_snapshot(key)}")
 
 
 def _occupy(key, capacity, n):

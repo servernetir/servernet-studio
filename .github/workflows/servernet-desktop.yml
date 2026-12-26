@@ -4,6 +4,7 @@ on:
     branches: [develop]
     paths: ['servernet/desktop/**', '.github/workflows/servernet-desktop.yml']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['servernet/desktop/**', '.github/workflows/servernet-desktop.yml']
   workflow_dispatch:
     inputs:
@@ -11,13 +12,16 @@ on:
         description: Build signed release candidates after live acceptance
         type: boolean
         default: false
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   contracts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version: '24'}
@@ -32,6 +36,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
         working-directory: servernet/web
   packages:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: contracts
     strategy:
       fail-fast: false
@@ -47,7 +52,7 @@ jobs:
       run:
         working-directory: servernet/desktop
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version: '24'}
@@ -64,15 +69,21 @@ jobs:
         env:
           ACCEPTANCE_JSON: ${{ vars.SERVERNET_DESKTOP_ACCEPTANCE_JSON }}
         run: node -e "require('fs').writeFileSync('acceptance.json',process.env.ACCEPTANCE_JSON||'{}')"
-      - name: Signed release candidates
-        if: ${{ inputs.signed }}
+      - name: Signed release candidates for macOS
+        if: ${{ inputs.signed && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && runner.os == 'macOS' }}
         env:
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_LINK || secrets.SERVERNET_WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.SERVERNET_MAC_CSC_PASSWORD || secrets.SERVERNET_WIN_CSC_PASSWORD }}
-          SERVERNET_WINDOWS_PUBLISHER: ${{ vars.SERVERNET_WINDOWS_PUBLISHER }}
+          CSC_LINK: ${{ secrets.SERVERNET_MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.SERVERNET_MAC_CSC_PASSWORD }}
           APPLE_ID: ${{ secrets.SERVERNET_APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.SERVERNET_APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.SERVERNET_APPLE_TEAM_ID }}
+        run: npm run release:check && npm run build:release -- ${{ matrix.target }}
+      - name: Signed release candidates for Windows
+        if: ${{ inputs.signed && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && runner.os == 'Windows' }}
+        env:
+          CSC_LINK: ${{ secrets.SERVERNET_WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.SERVERNET_WIN_CSC_PASSWORD }}
+          SERVERNET_WINDOWS_PUBLISHER: ${{ vars.SERVERNET_WINDOWS_PUBLISHER }}
         run: npm run release:check && npm run build:release -- ${{ matrix.target }}
       - name: Verify native code signatures and notarization
         if: ${{ inputs.signed && runner.os == 'macOS' }}
@@ -101,7 +112,7 @@ jobs:
         env:
           SERVERNET_WINDOWS_PUBLISHER: ${{ vars.SERVERNET_WINDOWS_PUBLISHER }}
       - name: Notarize and verify final Mac disk images and updater bytes
-        if: ${{ inputs.signed && runner.os == 'macOS' }}
+        if: ${{ inputs.signed && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && runner.os == 'macOS' }}
         env:
           APPLE_ID: ${{ secrets.SERVERNET_APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.SERVERNET_APPLE_APP_PASSWORD }}
@@ -126,6 +137,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-mac:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: packages
     strategy:
       fail-fast: false
@@ -139,7 +151,7 @@ jobs:
       run:
         working-directory: servernet/desktop
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version: '24'}

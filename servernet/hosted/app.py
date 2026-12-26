@@ -20,6 +20,8 @@ import uuid
 from contextlib import contextmanager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+from servernet.hosted.work import install_work
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -39,6 +41,10 @@ from pydantic import BaseModel, Field
 from servernet.hosted.ads import install_ads
 from servernet.hosted.config import runtime_environment
 from servernet.hosted.connectors import install_connectors
+from servernet.hosted.site_access import Selection
+from servernet.hosted.resources import CONTEXT, install_resources
+from servernet.hosted.sites import install_sites
+from servernet.hosted.publications import Build, install_publications
 from servernet.hosted.media import (
     MAX_REQUEST,
     MEDIA_HOSTS,
@@ -294,9 +300,11 @@ class Store:
                 (state, subject, request_id),
             )
 
-    def finish_call(self, subject, body, text, result, sources):
+    def finish_call(self, subject, body, text, result, sources, remember = None):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if remember:
+                remember(db)
             updated = db.execute(
                 "UPDATE calls SET state='done',reply=? WHERE subject=? AND id=? AND state='sending'",
                 (json.dumps(result), subject, body.request_id),
@@ -353,6 +361,13 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
+    work: Literal["vps", "wordpress", "dns","laravel"] | None = None
+    laravel_files: list[str] | None = Field(default=None,max_length=8)
+    laravel_file: str | None = Field(default=None,max_length=160)
+    lang: Literal["fa","en","tr"] | None = None
+    build: Build | None = None
+    site: Selection | None = None
+    resource: str | None = Field(default=None, pattern=CONTEXT)
     conversation_id: str = Field(pattern = r"^[a-f0-9]{32}$")
     request_id: str = Field(pattern = r"^[a-f0-9]{32}$")
     model: str = Field(min_length = 1, max_length = 120)
@@ -361,6 +376,8 @@ class ChatRequest(BaseModel):
 
 
 def request_limit(path, origin, expected):
+    if origin==expected and re.fullmatch(r'/api/work/[0-9a-f]{32}/confirm',path):
+        return 4*1024*1024
     return (
         MAX_REQUEST
         if origin == expected and path in ("/api/chat", "/api/media", "/api/media/quote")
@@ -432,6 +449,11 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 ),
             }
         )
+        if response.status_code == 200 and re.fullmatch(r"/api/publications/[0-9a-f]{32}/preview", request.url.path):
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Content-Security-Policy"] = (
+                "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+            )
         return response
 
     def authenticated(request, mutate = False):
@@ -451,6 +473,10 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
 
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
+    resources = install_resources(app, settings, store, client, authenticated, headers)
+    work = install_work(app, resources, authenticated)
+    publications = install_publications(app, store, resources, authenticated)
+    sites = install_sites(app, store, vault, authenticated, resources)
     install_gmail(app, settings, store, vault, client, authenticated)
     install_projects(app, store.projects, authenticated)
     ads = install_ads(app, settings, store, authenticated)
@@ -704,6 +730,12 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         row = authenticated(request)
         detail = store.conversation(row["subject"], identifier)
         detail["messages"] = media.messages(row["subject"], identifier)
+        builds = publications.recent(row, identifier)
+        if builds:
+            detail["builds"] = builds
+        changes = sites.recent(row, identifier)
+        if changes:
+            detail["site_changes"] = changes
         return detail
 
     @app.get("/api/conversations/{identifier}/export")
@@ -726,6 +758,10 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     @app.post("/api/chat")
     async def chat(body: ChatRequest, request: Request):
         row = authenticated(request, True)
+        if body.work and (not body.resource or body.resource.startswith("group-")):
+            raise HTTPException(422, "Choose one managed resource.")
+        if sum(map(bool, (body.site, body.resource, body.build))) > 1:
+            raise HTTPException(422, "Select a single source.")
         if body.image is not None and (
             body.model == "studio-free-chat"
             or not re.fullmatch(
@@ -736,6 +772,20 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         messages, sources, replay = store.prepare_call(row["subject"], body)
         if replay is not None:
             return StreamingResponse(iter([event("done", replay)]), media_type = "text/event-stream")
+        review = None
+        if body.site or body.resource or body.build:
+            try:
+                if body.build:
+                    review, messages, sources = publications.context(row, body)
+                elif body.work:
+                    review, messages, sources = await work.context(row, body)
+                elif body.site:
+                    review, messages, sources = await sites.context(row, body)
+                else:
+                    messages, sources = await resources.context(row, body)
+            except BaseException:
+                store.fail_call(row["subject"], body.request_id, "rejected")
+                raise
         if body.model == "studio-free-chat":
             try:
                 code, _, data = await json_response(
@@ -764,9 +814,9 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 "charge_irt": 0,
                 "request_id": body.request_id,
             }
-            store.finish_call(row["subject"], body, data["text"], result, sources)
+            (work if body.work else publications if body.build else sites).complete(row, body, result, sources, review)
             # Never persist cards in history/idempotent replays or delay a paid reply.
-            if ads and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
+            if ads and not review and not body.resource and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
                 try:
                     card = await asyncio.to_thread(ads.offer, row["subject"], body.conversation_id,
                                                    body.request_id, body.message)
@@ -787,7 +837,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             json = {
                 "model": body.model,
                 "messages": messages,
-                "max_tokens": 2048,
+                "max_tokens": 8192 if body.build and review == "code" else 2048,
                 "stream": True,
                 "stream_options": {"include_usage": True},
             },
@@ -840,7 +890,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             "charge_irt": charge,
                             "request_id": body.request_id,
                         }
-                        store.finish_call(row["subject"], body, content, result, sources)
+                        (work if body.work else publications if body.build else sites).complete(row, body, result, sources, review)
                         complete = True
                         yield event("done", result)
                         return
@@ -853,7 +903,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             content += text
                             if len(content) > 200000:
                                 raise ValueError("Response exceeds limit")
-                            if text:
+                            if text and not review:
                                 yield event("delta", {"text": text})
                     if isinstance(chunk.get("usage"), dict):
                         usage = chunk["usage"]
