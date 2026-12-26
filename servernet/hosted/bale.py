@@ -24,8 +24,10 @@ def install_bale(app, settings, store, client, authenticated):
     @app.post("/auth/bale")
     async def launch(request: Request):
         embedded = request.url.path == "/auth/bale/embedded"
-        origin = "https://servernet.cloud" if embedded else settings.console
-        if request.headers.get("origin") != origin:
+        # The main Mini App is registered on the original apex. Inline
+        # buttons may use the cloud apex. No subdomain wildcard or opaque origin.
+        allowed = ("https://servernet.cloud", "https://servernet.ir") if embedded else (settings.console,)
+        if request.headers.get("origin") not in allowed:
             raise HTTPException(403, "Launch from ServerNet.")
         content_type = request.headers.get("content-type", "").split(";")[0]
         data = await request.body()
