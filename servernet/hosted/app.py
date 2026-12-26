@@ -361,7 +361,8 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
-    work: Literal["vps", "wordpress", "dns"] | None = None
+    work: Literal["vps", "wordpress", "dns","laravel"] | None = None
+    laravel_file: str | None = Field(default=None,max_length=160)
     lang: Literal["fa","en","tr"] | None = None
     build: Build | None = None
     site: Selection | None = None
