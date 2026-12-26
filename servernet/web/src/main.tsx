@@ -13,7 +13,7 @@ import {ConnectedServices} from './connectors';
 import {Cloud, Globe, X} from 'lucide-react';
 import {ResourceActions,ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
 import {PanelsTopLeft} from 'lucide-react';
-import {requestWork,wantsProject} from './work-route';
+import {laravelFile,requestWork,wantsProject} from './work-route';
 import {WorkPlan,labels,type Plan} from './work';
 import {websiteRoute} from './website-route';
 import {Publication,publishing,type Draft} from './publications';
@@ -105,6 +105,7 @@ export function App() {
   const [custom,setCustom]=useState<boolean|null>(null);
   const task=site||builder||skipMatch?undefined:requestWork(text,catalog.items,resource);
   const hosts=managedSites(catalog.items);
+  const sourcePath=task?.mode==='laravel'?laravelFile(text):'';
   const route=task||site||builder||skipMatch||resource&&!hosts.some(h=>h.id===resource)?undefined:websiteRoute(text,hosts,resource,builds);
   const autoHost=hosts.find(h=>h.id===route?.host);
   const currentSite=site||(autoHost&&route?.file?{...autoHost,title:route.file,resource:route.file}:null);
@@ -472,6 +473,7 @@ export function App() {
     ++requestVersion.current;
     const sponsorVersion = adsConsentVersion.current;
     if(task&&!task.key){setResourceDialog('');return;}
+    if(sourcePath&&!window.confirm(labels[locale].share+'\n'+sourcePath+' · '+selectedResource))return;
     setJob(null);setCustom(null);
     const message = text.trim();
     setLastResource('');
@@ -500,7 +502,7 @@ export function App() {
         method: 'POST',
         body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{}),
           ...(designing?{build:{lang:locale,...(isProject?{custom:true}:{}),...(prior?{previous:prior}:{})}}:{}),
-          ...(selectedResource?{resource:selectedResource,...(task?.key?{work:task.mode,lang:locale}:{})}:{}),
+          ...(selectedResource?{resource:selectedResource,...(task?.key?{work:task.mode,lang:locale,...(sourcePath?{laravel_file:sourcePath}:{})}:{})}:{}),
           ...(currentSite?{site:{connector:currentSite.id,resource:currentSite.resource}}:{})}),
       });
       const reader = response.body!.getReader();

@@ -10,7 +10,7 @@ import pytest
 
 from test_hosted import setup, login, new_chat
 
-VPS = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"],
+VPS = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"],commands=["uptime","df -h /"],
            revision="test-revision", root_password_enc="secret-canary", provider="internal-host")
 HOST = dict(key="service-32", kind="hosting", name="Store", domain="shop.example", website=True,
             status="active", revision="test-revision")
@@ -48,7 +48,16 @@ def panel(setup):
             payload = {"item": item | {"revision": state.get("revision", "test-revision")}}
         else:
             assert data["revision"] == "test-revision"
-            if op=="vps_read":
+            if op=="laravel_read":
+                payload=dict(accepted=True,file="routes/web.php",source="<?php // old",version="f"*64)
+            elif op=="laravel_apply":
+                payload=dict(accepted=True,file="routes/web.php",version="e"*64,backup=data["operation"],
+                             restored=data["change"]["action"]=="restore")
+            elif op=="wp_apply" and data["change"]["action"]=="install":
+                payload=dict(accepted=True,installed=dict(slug="classic-editor",release="1.0",active=False))
+            elif op=="vps_apply" and data["change"]["action"]=="exec":
+                payload=dict(accepted=True,output="up 2 days",exit=0)
+            elif op=="vps_read":
                 payload={"snapshots":[{"code":"abc123","label":"nightly"}]}
             elif op in ("wp_apply","dns_apply","vps_apply"):
                 payload = {"accepted":True, "inventory":{"posts":[],"version":"fake"}}
@@ -298,3 +307,60 @@ def test_snapshot_scope_and_typed_review(setup,panel):
     assert browser.post(path,headers=yes).status_code==200
     assert browser.post(path,headers=yes).status_code==409
     assert log[-1]["op"]=="vps_apply"
+
+
+@pytest.mark.parametrize("kind,action",[
+    ("wordpress",{"action":"install","slug":"classic-editor"}),
+    ("vps",{"action":"exec","command":"uptime"}),
+    ("laravel",{"action":"write","source":"<?php // updated"}),
+])
+def test_guest_site_and_plugin_confirm_once(setup,panel,kind,action):
+    _,browser,_,mode,_=setup
+    h,chat,state,log=panel
+    mode["text"]=json.dumps(action)
+    body=chat|dict(message="edit routes/web.php",resource=VPS["key"] if kind=="vps" else HOST["key"],work=kind)
+    if kind=="laravel":
+        body.update(laravel_file="routes/web.php")
+    plan=json.loads(browser.post("/api/chat",json=body,headers=h).text.split("data: ")[1])["work"]
+    path="/api/work/"+plan["id"]+"/confirm"
+    assert not any(i["op"].endswith("_apply") for i in log)
+    if kind=="laravel":
+        assert browser.post(path,headers=h).status_code==409
+        h=h|{"X-Studio-Confirmation":"REVIEWED"}
+        assert plan["before"]=={"source":"<?php // old"}
+    r=browser.post(path,headers=h)
+    assert r.status_code==200 and browser.post(path,headers=h).status_code==409
+    if kind=="laravel":
+        assert log[-1]["change"]["version"]=="f"*64
+        undo="/api/work/"+r.json()["undo"]+"/confirm"
+        assert browser.post(undo,headers=h).json()["restored"]
+        assert log[-1]["change"]["version"]=="e"*64 and log[-1]["change"]["backup"]==plan["id"]
+        assert browser.post(undo,headers=h).status_code==409
+    elif kind=="vps":
+        assert r.json()["output"]=="up 2 days"
+    else:
+        assert not r.json()["installed"]["active"]
+
+
+@pytest.mark.parametrize("kind,action",[
+    ("wordpress",{"action":"install","slug":"../x"}),
+    ("wordpress",{"action":"install","slug":"https://bad.example/x.zip"}),
+    ("wordpress",{"action":"install","slug":"valid","url":"x"}),
+    ("vps",{"action":"exec","command":"uptime; ls"}),
+    ("vps",{"action":"exec","command":"uptime","args":[]}),
+    ("laravel",{"action":"write","source":"<?php // new","file":"app/Other.php"}),
+    ("laravel",{"action":"write","source":"<?php // new"}),
+])
+def test_reject_unbound_work(kind,action):
+    from servernet.hosted.work import validate
+    with pytest.raises(ValueError):
+        validate(kind,action,{"commands":["uptime"]})
+
+
+@pytest.mark.parametrize("path",["../.env","app/../../index.php","vendor/app.php","config/app.php","app/NotNamed.php"])
+def test_source_exclusion(setup,panel,path):
+    _,browser,_,_,_=setup
+    h,chat,_,log=panel
+    body=chat|dict(resource=HOST["key"],work="laravel",laravel_file=path,message="edit routes/web.php")
+    assert browser.post("/api/chat",headers=h,json=body).status_code==422
+    assert all(i["op"]=="detail" for i in log)
