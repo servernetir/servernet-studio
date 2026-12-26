@@ -13,3 +13,7 @@
 .laravel .laravel-row button{white-space:normal;max-width:100%}
 .build-chip button:first-child{flex:1}
 @media(max-width:600px){.composer-bottom .builder{font-size:0;padding:7px;gap:0}.laravel .laravel-row{gap:7px}.laravel header small{font-size:.75rem}}
+
+.work-option{grid-column:1/-1;display:flex;align-items:center;gap:.5rem;font-size:.86rem;padding:.45rem .8rem}
+.laravel pre{background:#102332;color:#ddf6f7;white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;text-align:left;border-radius:.7rem;padding:.9rem;font:13px/1.65 ui-monospace,monospace}
+.laravel details{min-width:0;max-width:100%;overflow-wrap:anywhere}.laravel summary{cursor:pointer;padding:.4rem 0}.laravel label{display:block;line-height:1.75;margin:.75rem 0}

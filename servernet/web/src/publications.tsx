@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {labels} from './work';
 import {useState} from 'react';
 import {PanelsTopLeft,ExternalLink} from 'lucide-react';
 import type {Locale} from './copy';
 import {managedSites,type Catalog} from './resources';
 import './publications.css';
 
-export type Draft={id:string;state:'draft'|'check'|'live'|'restored';brand:string;target?:string;preferred?:string};
+export type Draft={id:string;state:'draft'|'check'|'live'|'restored';brand:string;target?:string;preferred?:string;files?:Record<string,string>};
 type Plan={target:string;files:string[];approval:string};
 export const publishing={
  fa:{start:'ساخت سایت لاراول',tip:'سایت و بخش‌های آن را توصیف کن…',mode:'طراحی لاراول · اول پیش‌نمایش',draft:'پیش‌نویس',live:'منتشر شد',restored:'بازگردانی شد',
@@ -33,6 +34,7 @@ export const publishing={
 
 export function Publication({draft:d,locale,catalog,csrf,change,revise,disabled}:{draft:Draft;locale:Locale;catalog:Catalog;csrf:string;
   change:(next:Draft)=>void;revise:()=>void;disabled:boolean}){
+ const l=labels[locale],[reviewed,review]=useState(false);
  const t=publishing[locale],hosts=managedSites(catalog.items);
  const [selected,select]=useState(''),[plan,setPlan]=useState<Plan|null>(null),[busy,setBusy]=useState(false);
  const [restore,setRestore]=useState(false),[pin,setPin]=useState(''),[error,setError]=useState(false);
@@ -44,10 +46,10 @@ export function Publication({draft:d,locale,catalog,csrf,change,revise,disabled}
   setBusy(true);setError(false);
   try{
    const response=await fetch(path+action,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
-    body:JSON.stringify(action==='prepare'?{key}:action==='publish'?{approval:plan?.approval}:{})});
+    body:JSON.stringify(action==='prepare'?{key}:action==='publish'?{approval:plan?.approval,...(d.files?{reviewed}:{})}:{})});
    if(!response.ok)throw Error();
    const data=await response.json();
-   if(action==='prepare')setPlan(data);
+   if(action==='prepare'){setPlan(data);review(false);}
    else if(action==='inbox')setPin(data.pin);
    else {change(data);setPlan(null);setPin('');setRestore(false);if(data.state==='draft')setError(true);}
   }catch{
@@ -57,6 +59,8 @@ export function Publication({draft:d,locale,catalog,csrf,change,revise,disabled}
  }
  return <section className="laravel" data-state={d.state}>
   <header><PanelsTopLeft size={18}/><strong dir="auto">{d.brand}</strong><small>Laravel 13 · {d.state==='check'?'…':t[d.state]}</small></header>
+  {d.files&&<><p>{l.preview}</p><a href={path+'source'}>{l.code} ↓ ZIP</a>
+   {Object.entries(d.files).map(([name,code])=><details key={name}><summary dir="ltr">{name}</summary><pre dir="ltr">{code}</pre></details>)}</>}
   <iframe sandbox="" loading="lazy" title={d.brand} src={path+'preview'}/>
   <div className="laravel-row"><a href={path+'preview'} target="_blank" rel="noopener noreferrer">{t.open} <ExternalLink size={14}/></a>
    <button className="secondary-button revise" disabled={disabled||busy} onClick={revise}>{t.edit}</button></div>
@@ -66,15 +70,16 @@ export function Publication({draft:d,locale,catalog,csrf,change,revise,disabled}
     {hosts.map(h=><option key={h.id} value={h.id}>{h.target} · #{h.id.slice(8)}</option>)}</select>
    <button className="catalog-primary inspect" disabled={!key||disabled||busy} onClick={()=>run('prepare')}>{t.prepare}</button></div>}</>}
   {d.state==='live'&&<><div className="laravel-row"><a dir="ltr" href={url} target="_blank" rel="noopener noreferrer">{d.target} ↗</a>
-   <a href={url+'?inbox=1'} target="_blank" rel="noopener noreferrer">{t.inbox}</a>
-   <button className="secondary-button inbox" disabled={busy||disabled} onClick={()=>pin?setPin(''):run('inbox')}>{t.key}</button>
+   {!d.files&&<><a href={url+'?inbox=1'} target="_blank" rel="noopener noreferrer">{t.inbox}</a>
+   <button className="secondary-button inbox" disabled={busy||disabled} onClick={()=>pin?setPin(''):run('inbox')}>{t.key}</button></>}
    <button className="secondary-button restore" disabled={busy||disabled} onClick={()=>setRestore(true)}>{t.undo}</button></div>
    {pin&&<code dir="ltr">{pin}</code>}</>}
   {(plan||restore)&&<div className="rs-confirm"><strong dir="ltr">{plan?.target||d.target}</strong>
    <p>{restore?t.restore:plan?.files.length?t.warn:t.add}</p>
    {plan&&<><bdi>{plan.files.join(' · ')}</bdi><p>{t.note}</p></>}
+   {plan&&d.files&&<label><input type="checkbox" checked={reviewed} onChange={e=>review(e.target.checked)}/> {l.review}</label>}
    <div className="laravel-row"><button className="secondary-button" disabled={busy} onClick={()=>{setRestore(false);setPlan(null);}}>{t.cancel}</button>
-    <button className="catalog-primary commit" disabled={disabled||busy} onClick={()=>run(restore?'undo':'publish')}>{restore?t.undo:t.post}</button></div></div>}
+    <button className="catalog-primary commit" disabled={disabled||busy||(!restore&&!!d.files&&!reviewed)} onClick={()=>run(restore?'undo':'publish')}>{restore?t.undo:t.post}</button></div></div>}
   {busy&&<p role="status">{t.wait}</p>}
   {(error||d.state==='check')&&<p role="alert">{d.state==='check'?t.check:t.failed}</p>}
  </section>;
