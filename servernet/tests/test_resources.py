@@ -10,7 +10,7 @@ import pytest
 
 from test_hosted import setup, login, new_chat
 
-VPS = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"],commands=["uptime","df -h /"],
+VPS = dict(key="service-41", kind="vps", name="Example VPS", status="active", power="running", actions=["reboot"],commands=["uptime","df -h /","systemctl restart nginx"],
            revision="test-revision", root_password_enc="secret-canary", provider="internal-host")
 HOST = dict(key="service-32", kind="hosting", name="Store", domain="shop.example", website=True,
             status="active", revision="test-revision")
@@ -48,7 +48,17 @@ def panel(setup):
             payload = {"item": item | {"revision": state.get("revision", "test-revision")}}
         else:
             assert data["revision"] == "test-revision"
-            if op=="laravel_read":
+            if op=="laravel_read" and data["change"]["action"]=="inspect":
+                paths=data["change"]["files"]
+                payload=dict(accepted=True,files={p:("<?php // old" if p=="routes/web.php" else None) for p in paths},
+                             versions={p:"f"*64 for p in paths})
+            elif op=="laravel_apply" and data["change"]["action"] in ("patch","undo_patch"):
+                payload=dict(accepted=True,versions={p:"e"*64 for p in data["change"]["versions"]},
+                             backup=data["operation"],restored=data["change"]["action"]=="undo_patch")
+            elif op=="wp_archive":
+                assert req.headers["x-studio-archive"]=="1"
+                payload=dict(accepted=True,installed=dict(slug="workshop",release="1.0",active=False))
+            elif op=="laravel_read":
                 payload=dict(accepted=True,file="routes/web.php",source="<?php // old",version="f"*64)
             elif op=="laravel_apply":
                 payload=dict(accepted=True,file="routes/web.php",version="e"*64,backup=data["operation"],
@@ -364,3 +374,75 @@ def test_source_exclusion(setup,panel,path):
     body=chat|dict(resource=HOST["key"],work="laravel",laravel_file=path,message="edit routes/web.php")
     assert browser.post("/api/chat",headers=h,json=body).status_code==422
     assert all(i["op"]=="detail" for i in log)
+
+
+def _proposal(setup,panel,kind,action,**kw):
+    _,browser,_,mode,_=setup
+    h,chat,_,_=panel
+    mode["text"]=json.dumps({"change":action})
+    body=chat|dict(message="edit routes/web.php and resources/js/custom.ts",resource=VPS["key"] if kind=="vps" else HOST["key"],work=kind,**kw)
+    result=browser.post("/api/chat",json=body,headers=h)
+    proposal=json.loads(result.text.split("data: ")[1])["work"]
+    return "/api/work/"+proposal["id"]+"/confirm",proposal
+
+
+def test_multiple_files_and_group_undo(setup,panel):
+    _,browser,_,_,_=setup
+    h,_,_,log=panel
+    files={"routes/web.php":"<?php // new","resources/js/custom.ts":"let x=2"}
+    path,plan=_proposal(setup,panel,"laravel",dict(action="patch",files=files),laravel_files=list(files))
+    assert plan["before"]["files"]=={"routes/web.php":"<?php // old","resources/js/custom.ts":None}
+    assert browser.post(path,headers=h).status_code==409
+    h=h|{"X-Studio-Confirmation":"REVIEWED"}
+    out=browser.post(path,headers=h).json()
+    assert out["paths"]==list(files)
+    undo="/api/work/"+out["undo"]+"/confirm"
+    assert browser.post(undo,headers=h).json()["restored"]
+    assert log[-1]["change"]==dict(action="undo_patch",versions={p:"e"*64 for p in files},backup=plan["id"])
+    assert browser.post(undo,headers=h).status_code==409
+
+
+def test_service_restart_bound_to_target(setup,panel):
+    _,browser,_,_,_=setup
+    h,_,_,log=panel
+    path,_=_proposal(setup,panel,"vps",dict(action="exec",command="systemctl restart nginx"))
+    for text in ("","SERVICE service-42","REVIEWED"):
+        assert browser.post(path,headers=h|{"X-Studio-Confirmation":text}).status_code==409
+    assert not any(i["op"]=="vps_apply" for i in log)
+    yes=h|{"X-Studio-Confirmation":"SERVICE service-41"}
+    assert browser.post(path,headers=yes).status_code==200
+    assert browser.post(path,headers=yes).status_code==409
+
+
+def _plugin(extra=None):
+    import io,zipfile
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w") as archive:
+        archive.writestr("workshop/workshop.php","<?php\n/* Plugin Name: Workshop */")
+        if extra:
+            archive.writestr(extra,"test")
+    return buf.getvalue()
+
+
+def test_archive_upload_only_at_review(setup,panel):
+    _,browser,_,_,_=setup
+    h,_,_,log=panel
+    path,_=_proposal(setup,panel,"wordpress",dict(action="install_zip"))
+    blob=_plugin()
+    assert browser.post(path,headers=h,content=blob).status_code==409
+    yes=h|{"X-Studio-Confirmation":"UPLOAD "+hashlib.sha256(blob).hexdigest(),"Content-Type":"application/zip"}
+    assert browser.post(path,headers=yes,content=blob+b"x").status_code==409
+    assert not any(i["op"]=="wp_archive" for i in log)
+    assert browser.post(path,headers=yes,content=blob).json()["installed"]["active"] is False
+    assert base64.b64decode(log[-1]["archive"])==blob
+    assert browser.post(path,headers=yes,content=blob).status_code==409
+
+
+@pytest.mark.parametrize("name",["workshop/../x","workshop/.user.ini","second/a.php","workshop/tmp.zip","workshop/WORKSHOP.php"])
+def test_archive_path_and_type_checks(name):
+    from servernet.hosted.work import plugin_upload
+    from fastapi import HTTPException
+    blob=_plugin(name)
+    with pytest.raises(HTTPException) as problem:
+        plugin_upload(blob,"UPLOAD "+hashlib.sha256(blob).hexdigest())
+    assert problem.value.status_code==422

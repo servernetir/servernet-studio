@@ -7,15 +7,15 @@ export function requestWork(text:string,items:Item[],selected:string){
   .replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
  if(!q.trim()||/آموزش|چطور|چگونه|مثال|\b(tutorial|how to|example|nasıl)\b/.test(q))return;
  const attached=items.find(i=>i.key===selected);
- const file=laravelFile(text);
+ const file=laravelFiles(text)[0];
  const existing=!!file||(/لاراول|\blaravel\b/.test(q)&&/نصب شده|نصب شد|موجود|فعلی|قبلی|سایتم|پروژه ام|تغییر|اصلاح|ویرایش|آپدیت|به روز|فایل|توسعه بده|already|installed|existing|current|modify|update|edit|change|mevcut|düzenle/.test(q));
  const wp=/ورد ?پرس|wordpress|\bwp\b/.test(q)||/افزونه|plugin|eklenti/.test(q)&&/نصب|install|kur/.test(q)&&!vpsHint(q);
  const reverse=/\bptr\b|\brdns\b|معکوس|reverse dns/.test(q);
  const dns=!reverse&&/رکورد|دی ان اس|\bdns\b|\brecords?\b|kayıt/.test(q);
  const vps=reverse||/اسنپ شات|snapshot|سرور(?!نت)|مجازی|\bvps\b|sunucu/.test(q);
  if(+wp + +dns + +vps > 1)return;
- const command=/دستور|فرمان|آپ ?تایم|فضای (خالی|دیسک)|وضعیت دیسک|میزان رم|\b(uptime|uname|nproc|systemctl|df|free -[mh]|command|disk space|komut)\b/.test(q);
- const operate=reverse||command||/اسنپ|پشتیبان|بک ?آپ|snapshot|backup|yedek|ری ?استارت|ری ?بوت|خاموش|روشن|راه اندازی مجدد|مصرف|ترافیک|منابع|نمودار|پردازنده|\b(reboot|power|restart|start|stop|shutdown|cpu|ram|traffic|metrics|turn on|turn off|kapat|başlat|bellek)\b/.test(q);
+ const command=/دستور|فرمان|\b(nginx|apache2|php[0-9.]*-fpm|redis-server|mariadb|vmstat|lsblk|systemctl)\b|آپ ?تایم|فضای (خالی|دیسک)|وضعیت دیسک|میزان رم|\b(uptime|uname|nproc|systemctl|df|free -[mh]|command|disk space|komut)\b/.test(q);
+ const operate=reverse||command||/اسنپ|پشتیبان|بک ?آپ|snapshot|backup|yedek|ری ?استارت|ری ?بوت|خاموش|روشن|راه اندازی مجدد|مصرف|ترافیک|منابع|نمودار|پردازنده|\b(reboot|power|restart|reload|start|stop|shutdown|cpu|ram|traffic|metrics|turn on|turn off|kapat|başlat|bellek)\b/.test(q);
  const mode=existing&&!wp&&!dns?'laravel':wp?'wordpress':dns||attached?.kind==='dns'?'dns':operate&&(vps||attached?.kind==='vps'||command&&!attached)?'vps':
   attached?.kind==='hosting'&&/نوشته|افزونه|برگه|پست|پوسته|\bplugin|blog post/.test(q)?'wordpress':null;
  if(!mode)return;
@@ -36,7 +36,11 @@ export function requestWork(text:string,items:Item[],selected:string){
 export const wantsProject=(text:string)=>/لاراول|\blaravel\b/i.test(text)&&
  /پروژه|چند ?صفحه|کدنویسی|برنامه نویسی|کنترلر|مدل داده|دیتابیس|پایگاه داده|پنل|توسعه|محاسبه|فروشگاه|\b(project|app|controller|database|custom|blade|crud|dashboard|proje|uygulama)\b/i.test(text);
 
+export function laravelFiles(message:string){
+ const matches=message.replace(/\x60/g," ").matchAll(/(?:^|[\s"'(])((?:routes\/(?:web|api)\.php|app\/(?:[A-Za-z0-9_-]+\/){0,5}[A-Za-z0-9_-]+\.php|resources\/views\/(?:[A-Za-z0-9_-]+\/){0,5}[A-Za-z0-9_-]+\.blade\.php|resources\/css\/(?:[A-Za-z0-9_-]+\/){0,5}[A-Za-z0-9_-]+\.css|resources\/js\/(?:[A-Za-z0-9_-]+\/){0,5}[A-Za-z0-9_-]+\.(?:js|ts|vue)))(?=$|[\s"'),،.?!؟])/g);
+ return Array.from(new Set(Array.from(matches,m=>m[1])));
+}
 export function laravelFile(message:string){
- const paths=Array.from(new Set(Array.from(message.replace(/`/g," ").matchAll(/(?:^|[\s"'(])(routes\/(?:web|api)\.php|app\/(?:[A-Za-z0-9_-]+\/){0,5}[A-Za-z0-9_-]+\.php|resources\/views\/(?:[A-Za-z0-9_-]+\/){0,5}[A-Za-z0-9_-]+\.blade\.php)(?=$|[\s"'),،.?!؟])/g),m=>m[1])));
+ const paths=laravelFiles(message);
  return paths.length===1?paths[0]:'';
 }

@@ -52,6 +52,8 @@ class Resources:
         data = json.dumps(dict(subject=row["subject"], op=op, **args), separators=(",", ":")).encode()
         headers = self.headers(row)
         now, nonce = str(int(time.time())), secrets.token_hex(16)
+        if op=="wp_archive":
+            headers["X-Studio-Archive"]="1"
         token = headers["Authorization"].removeprefix("Bearer ")
         fingerprint = hashlib.sha256(token.encode()).hexdigest()
         signed = f"studio-resources-v1\n{now}\n{nonce}\n{fingerprint}\n".encode() + data

@@ -362,6 +362,7 @@ class BodyLimit:
 
 class ChatRequest(BaseModel):
     work: Literal["vps", "wordpress", "dns","laravel"] | None = None
+    laravel_files: list[str] | None = Field(default=None,max_length=8)
     laravel_file: str | None = Field(default=None,max_length=160)
     lang: Literal["fa","en","tr"] | None = None
     build: Build | None = None
@@ -375,6 +376,8 @@ class ChatRequest(BaseModel):
 
 
 def request_limit(path, origin, expected):
+    if origin==expected and re.fullmatch(r'/api/work/[0-9a-f]{32}/confirm',path):
+        return 4*1024*1024
     return (
         MAX_REQUEST
         if origin == expected and path in ("/api/chat", "/api/media", "/api/media/quote")

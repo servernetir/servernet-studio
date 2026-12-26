@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {requestWork,wantsProject,laravelFile} from '../src/work-route.ts';
+import {requestWork,wantsProject,laravelFile,laravelFiles} from '../src/work-route.ts';
 const hosting={key:'service-1',kind:'hosting',website:true,name:'host',domain:'shop.test'};
 const dns={key:'dns-2',kind:'dns',name:'shop.test'};
 const vps={key:'service-3',kind:'vps',name:'server'};
@@ -25,4 +25,13 @@ test('guest commands and existing Laravel files route independently of new proje
  assert.equal(laravelFile('Edit resources/views/home.blade.php'),'resources/views/home.blade.php');
  assert.equal(laravelFile('routes/web.php and routes/api.php'),'');
  assert.equal(laravelFile('../routes/web.php'),'');
+});
+
+test('batch paths, ZIP plugins and service operations',()=>{
+ const message='در لاراول routes/web.php و resources/js/app.ts و resources/css/site.css و routes/web.php را اصلاح کن';
+ assert.deepEqual(laravelFiles(message),['routes/web.php','resources/js/app.ts','resources/css/site.css']);
+ assert.deepEqual(laravelFiles('app/../.env ../resources/css/a.css /app/a.php'),[]);
+ assert.equal(requestWork(message,all,'')?.key,hosting.key);
+ assert.equal(requestWork('افزونه ZIP وردپرس را نصب کن',all,'')?.mode,'wordpress');
+ assert.equal(requestWork('systemctl restart nginx',all,'')?.key,vps.key);
 });

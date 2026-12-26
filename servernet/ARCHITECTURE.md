@@ -54,3 +54,9 @@ Free Chat بعد از پیکربندی کلید OpenRouter روی Gateway ظاه
 ## تبلیغات استودیو
 
 [راهنمای راه‌اندازی و کنترل تبلیغات](ADS-PILOT.md) شامل مسیر عمومی، محدودیت نمایش در وب، بازبینی و نحوهٔ بازگشت است. این قابلیت به دفتر مالی دسترسی ندارد.
+
+## Customer work review
+
+* The session's current resource revision and panel ownership checks remain authoritative. A Linux guest worker advertising protocol 2 enables additional fixed diagnostics and named systemd operations. Start, restart and reload require a service-specific confirmation and an active state check.
+* Existing Laravel projects support a reviewed patch of up to eight named files under application code, routes, Blade views, CSS and JavaScript. The browser asks before sharing source. The panel checks versions including missing paths and saves a private backup. A one-use undo checks the entire batch before restoring. This does not roll back database writes or compile frontend assets.
+* A customer plugin ZIP is selected only at confirmation. Studio verifies a browser-supplied digest, then the panel and target recheck the package. A single directory is required. The maximum is 4 MiB compressed, 24 MiB expanded and 1,500 entries. Only use trusted plugins. Installed plugins remain inactive. Do not send plugin bytes or hosting credentials to a model.
