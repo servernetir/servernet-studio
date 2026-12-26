@@ -455,9 +455,12 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             }
         )
         if getattr(request.state, "bale_frame", False) and response.status_code == 200:
+            # Only the successful embedded POST can be nested. Keep the registered
+            # Bale launcher alive as the SDK host while Studio loads in its own frame.
+            parent = "https://servernet.ir" if request.headers.get("origin") == "https://servernet.ir" else "https://servernet.cloud"
             del response.headers["X-Frame-Options"]
             response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace(
-                "frame-ancestors 'none'", "frame-ancestors https://web.bale.ai https://*.bale.ai https://bale.ai"
+                "frame-ancestors 'none'", f"frame-ancestors https://web.bale.ai https://*.bale.ai https://bale.ai {parent}"
             ).replace("form-action 'self'", "frame-src 'self'; form-action 'none'")
             response.headers["X-Robots-Tag"] = "noindex, nofollow"
         if response.status_code == 200 and re.fullmatch(r"/api/publications/[0-9a-f]{32}/preview", request.url.path):

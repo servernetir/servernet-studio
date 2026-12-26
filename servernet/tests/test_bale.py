@@ -69,10 +69,15 @@ def test_signed_bale_handoff_previews_once_and_revocation_stops_session(tmp_path
         with TestClient(app, base_url = settings.origin, follow_redirects = False) as mini:
             cloud = mini.post(embedded, data = {"ticket": "c" * 64}, headers = {"Origin": "https://servernet.cloud"})
             assert cloud.status_code == 200 and "set-cookie" not in cloud.headers
+            cloud_policy = cloud.headers["content-security-policy"]
+            assert " https://servernet.cloud;" in cloud_policy and "https://servernet.ir" not in cloud_policy
             page = mini.post(embedded, data = new_form, headers = {"Origin": "https://servernet.ir"})
             assert page.status_code == 200 and "set-cookie" not in page.headers
             assert "x-frame-options" not in page.headers
-            assert "https://web.bale.ai" in page.headers["content-security-policy"]
+            policy = page.headers["content-security-policy"]
+            assert "https://web.bale.ai" in policy and " https://servernet.ir;" in policy
+            assert "https://servernet.cloud" not in policy and "https://*.servernet.ir" not in policy
+            assert "frame-ancestors 'none'" in mini.get("/").headers["content-security-policy"]
             assert "test-only-grant" not in page.text and "no-store" in page.headers["cache-control"]
             value = re.search('name="studio-bale" content="([^"]+)"', page.text)[1]
             assert mini.get("/api/session").status_code == 401
