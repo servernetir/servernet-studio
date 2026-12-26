@@ -270,6 +270,17 @@ export function App() {
         setModels(activeModels);
         setModel(activeModels.find(entry => entry.category === 'chat')?.id ?? '');
         setChats(history);
+        // A chat handoff is editable text, never an instruction to execute or bill.
+        if (location.hash === '#bale') {
+          const handoff = await api('/api/bale/draft', {
+            method: 'POST', headers: {'X-CSRF-Token': session.csrf}, body: '{}',
+          });
+          const {draft} = await handoff.json();
+          if (live && typeof draft === 'string' && draft) {
+            setText(current => current || draft);
+            window.history.replaceState(null, '', '/');
+          }
+        }
       } catch (failure) {
         if (live) fail(failure);
       } finally {
