@@ -48,7 +48,9 @@ def panel(setup):
             payload = {"item": item | {"revision": state.get("revision", "test-revision")}}
         else:
             assert data["revision"] == "test-revision"
-            if op in ("wp_apply","dns_apply"):
+            if op=="vps_read":
+                payload={"snapshots":[{"code":"abc123","label":"nightly"}]}
+            elif op in ("wp_apply","dns_apply","vps_apply"):
                 payload = {"accepted":True, "inventory":{"posts":[],"version":"fake"}}
             elif op == "build_check":
                 assert data["key"] == HOST["key"]
@@ -279,3 +281,20 @@ def test_project_paths(path):
     from servernet.hosted.project_code import project
     with pytest.raises(ValueError):
         project(json.dumps(dict(brand="a",title="b",preview="x",files={"routes/web.php":"<?php",path:"<?php"})),"en")
+
+
+def test_snapshot_scope_and_typed_review(setup,panel):
+    _,browser,_,mode,_=setup
+    h,chat,state,log=panel
+    mode["text"]=json.dumps({"change":{"action":"restore_snapshot","code":"abc123"}})
+    r=browser.post("/api/chat",json=chat|dict(message="restore nightly snapshot",resource="service-41",work="vps"),headers=h)
+    proposal=json.loads(r.text.split("data: ")[1])["work"]
+    assert proposal["before"]["label"]=="nightly"
+    path="/api/work/"+proposal["id"]+"/confirm"
+    assert browser.post(path,headers=h).status_code==409
+    assert browser.post(path,headers=h|{"X-Studio-Confirmation":"DELETE service-2"}).status_code==409
+    assert not any(i["op"]=="vps_apply" for i in log)
+    yes=h|{"X-Studio-Confirmation":"DELETE service-41"}
+    assert browser.post(path,headers=yes).status_code==200
+    assert browser.post(path,headers=yes).status_code==409
+    assert log[-1]["op"]=="vps_apply"

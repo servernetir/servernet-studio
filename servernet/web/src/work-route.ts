@@ -7,10 +7,11 @@ export function requestWork(text:string,items:Item[],selected:string){
  if(!q.trim()||/آموزش|چطور|چگونه|مثال|\b(tutorial|how to|example|nasıl)\b/.test(q))return;
  const attached=items.find(i=>i.key===selected);
  const wp=/ورد ?پرس|wordpress|\bwp\b/.test(q);
- const dns=/رکورد|دی ان اس|\bdns\b|\brecords?\b|kayıt/.test(q);
- const vps=/سرور|مجازی|\bvps\b|sunucu/.test(q);
+ const reverse=/\bptr\b|\brdns\b|معکوس|reverse dns/.test(q);
+ const dns=!reverse&&/رکورد|دی ان اس|\bdns\b|\brecords?\b|kayıt/.test(q);
+ const vps=reverse||/اسنپ شات|snapshot|سرور(?!نت)|مجازی|\bvps\b|sunucu/.test(q);
  if(+wp + +dns + +vps > 1)return;
- const operate=/ری ?استارت|ری ?بوت|خاموش|روشن|راه اندازی مجدد|مصرف|ترافیک|منابع|نمودار|پردازنده|\b(reboot|power|restart|start|stop|shutdown|cpu|ram|traffic|metrics|turn on|turn off|kapat|başlat|bellek)\b/.test(q);
+ const operate=reverse||/اسنپ|پشتیبان|بک ?آپ|snapshot|backup|yedek|ری ?استارت|ری ?بوت|خاموش|روشن|راه اندازی مجدد|مصرف|ترافیک|منابع|نمودار|پردازنده|\b(reboot|power|restart|start|stop|shutdown|cpu|ram|traffic|metrics|turn on|turn off|kapat|başlat|bellek)\b/.test(q);
  const mode=wp?'wordpress':dns||attached?.kind==='dns'?'dns':operate&&(vps||attached?.kind==='vps')?'vps':
   attached?.kind==='hosting'&&/نوشته|افزونه|برگه|پست|پوسته|\bplugin|blog post/.test(q)?'wordpress':null;
  if(!mode)return;
@@ -20,6 +21,8 @@ export function requestWork(text:string,items:Item[],selected:string){
  const exact=possible.filter(i=>words.includes((i.domain||i.name).toLowerCase()));
  const mine=/سایتم|هاستم|من|خودم|سرورم|وردپرسم|دامنه م|دامنم|\bmy\b|sunucum|sitem/.test(q);
  if(!attached&&!id&&!exact.length&&!mine&&!operate&&!/کن|بساز|بده|ایجاد|ویرایش|\b(add|delete|list|update|create|edit|show|ekle|sil)\b/.test(q))return;
+ const unknown=words.some(w=>/^[a-z0-9.-]+\.[a-z]{2,}$/.test(w))&&!exact.length;
+ if(!attached&&!id&&unknown&&mode!=='vps')return {mode,key:'',kind:mode==='dns'?'dns':'hosting'};
  const matches=possible.filter(i=>(!selected||i.key===selected)&&(!id||i.key==='service-'+id)&&(!exact.length||exact.includes(i)));
  if(matches.length!==1)return {mode, key:'',kind:mode==='wordpress'?'hosting':mode};
  return {mode,key:matches[0].key,kind:matches[0].kind};

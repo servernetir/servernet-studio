@@ -17,7 +17,10 @@ MODES = {
 "content":"...","ttl":300}}. Omit id on add; omit fields on toggle or delete. For update supply all fields.
 Types A AAAA CNAME MX TXT SRV CAA NS. May supply prio/weight/port/target/flags/tag/value/comment.
 Do not reuse redacted text. Never propose destructive replacement for an ambiguous record.""",
-    "vps": """Only supported power actions {"action":"on|off|reboot"}. Use actions in snapshot. No shell.
+    "vps": """Power {"action":"on|off|reboot"} use actions in snapshot. No shell.
+Reverse DNS {"action":"ptr","host":"mail.example.com"}, create snapshot {"action":"snapshot"}.
+If the matching snapshot is in the supplied list, restore or remove using {"action":"restore_snapshot|delete_snapshot","code":"..."}.
+Never offer snapshot deletion or restore unless explicitly requested for a specific snapshot. Do not invent capabilities.
 The 24h window is samples, not a current utilization guarantee.""",
     "wordpress": """WordPress. {"action":"inventory"} lists existing pages, posts, settings and installed plugins and themes.
 For a new post or page {"action":"create","type":"page|post","title":"...","content":"safe HTML","status":"draft|publish"}.
@@ -36,7 +39,17 @@ def validate(mode, change, snapshot):
     if "id" in change and (type(idx) is not int or idx < 1):
         raise ValueError()
     if mode == "vps":
-        if set(change) != {"action"} or action not in ("on", "off", "reboot") or action not in snapshot.get("actions", []):
+        if action in ("restore_snapshot","delete_snapshot") and set(change)=={"action","code"}:
+            snap = next((s for s in snapshot.get("snapshots",[]) if s["code"]==change.get("code")),None)
+            if not snap:
+                raise ValueError()
+            snapshot["before"]=snap
+            return
+        if action == "snapshot" and set(change)=={"action"}:
+            return
+        if action == "ptr" and set(change)=={"action","host"} and re.fullmatch(r"[a-zA-Z0-9.-]{3,253}",change["host"]):
+            return
+        if set(change) != {"action"}  or action not in ("on", "off", "reboot") or action not in snapshot.get("actions", []):
             raise ValueError()
         return
     if mode == "dns":
@@ -127,6 +140,12 @@ class Work:
                 if saved["revision"] == revision:
                     snap["inventory"] = saved["inventory"]
         elif mode == "vps" and card["kind"] == "vps":
+            if re.search(r"snapshot|اسنپ|پشتیبان|بک ?آپ|backup|yedek",body.message,re.I):
+                info = await self.resources.request(row,"vps_read",key=key,revision=revision,change={"action":"list"})
+                snap["snapshots"] = info.get("snapshots",[])
+            if re.search(r"traffic|ترافیک|trafik",body.message,re.I):
+                info = await self.resources.request(row,"vps_read",key=key,revision=revision,change={"action":"traffic"})
+                snap["traffic"] = info.get("usage")
             if re.search(r"cpu|ram|traffic|metrics|مصرف|ترافیک|پردازنده|نمودار|منابع|bellek", body.message,re.I):
                 stats = await self.resources.request(row,"metrics",key=key,revision=revision)
                 snap["metrics_24h"] = stats.get("metrics",{})
@@ -182,7 +201,7 @@ class Work:
                                 before=snap.get("before"),change=proposal["change"],
                                 billing={k:snap[k] for k in ("off_billing","hourly_irt","restart_irt") if k in snap})
 
-    async def confirm(self,row,identifier):
+    async def confirm(self,row,identifier,typed):
         now=int(time.time())
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -193,11 +212,18 @@ class Work:
             job=json.loads(self.store.decrypt(entry["payload"]))
             if job.pop("subject")!=row["subject"]:
                 raise HTTPException(403)
+            if job["mode"]=="vps" and job["change"]["action"] in ("restore_snapshot","delete_snapshot"):
+                if typed != "DELETE "+job["key"]:
+                    raise HTTPException(409)
+                job["confirm"]=typed
             db.execute("DELETE FROM work_plans WHERE id=?",(identifier,))
         mode=job.pop("mode")
         op={"vps":"power","dns":"dns_apply","wordpress":"wp_apply"}[mode]
         if mode=="vps":
-            job["action"]=job.pop("change")["action"]
+            if job["change"]["action"] in ("on","off","reboot"):
+                job["action"]=job.pop("change")["action"]
+            else:
+                op="vps_apply"
         result=await self.resources.request(row,op,operation=identifier,**job)
         if result.get("accepted") is not True:
             raise HTTPException(502)
@@ -220,6 +246,6 @@ def install_work(app, resources, authenticated):
 
     @app.post("/api/work/{identifier}/confirm")
     async def confirm(identifier: str, request: Request):
-        return await service.confirm(authenticated(request,True),identifier)
+        return await service.confirm(authenticated(request,True),identifier,request.headers.get('X-Studio-Confirmation',''))
 
     return service

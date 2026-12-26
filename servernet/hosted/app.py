@@ -833,7 +833,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             json = {
                 "model": body.model,
                 "messages": messages,
-                "max_tokens": 2048,
+                "max_tokens": 8192 if body.build and review == "code" else 2048,
                 "stream": True,
                 "stream_options": {"include_usage": True},
             },
