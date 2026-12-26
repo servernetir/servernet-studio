@@ -20,6 +20,8 @@ import uuid
 from contextlib import contextmanager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+from servernet.hosted.work import install_work
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -359,6 +361,8 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
+    work: Literal["vps", "wordpress", "dns"] | None = None
+    lang: Literal["fa","en","tr"] | None = None
     build: Build | None = None
     site: Selection | None = None
     resource: str | None = Field(default=None, pattern=CONTEXT)
@@ -466,6 +470,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
     resources = install_resources(app, settings, store, client, authenticated, headers)
+    work = install_work(app, resources, authenticated)
     publications = install_publications(app, store, resources, authenticated)
     sites = install_sites(app, store, vault, authenticated, resources)
     install_gmail(app, settings, store, vault, client, authenticated)
@@ -749,6 +754,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     @app.post("/api/chat")
     async def chat(body: ChatRequest, request: Request):
         row = authenticated(request, True)
+        if body.work and (not body.resource or body.resource.startswith("group-")):
+            raise HTTPException(422, "Choose one managed resource.")
         if sum(map(bool, (body.site, body.resource, body.build))) > 1:
             raise HTTPException(422, "Select a single source.")
         if body.image is not None and (
@@ -766,6 +773,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             try:
                 if body.build:
                     review, messages, sources = publications.context(row, body)
+                elif body.work:
+                    review, messages, sources = await work.context(row, body)
                 elif body.site:
                     review, messages, sources = await sites.context(row, body)
                 else:
@@ -801,7 +810,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 "charge_irt": 0,
                 "request_id": body.request_id,
             }
-            (publications if body.build else sites).complete(row, body, result, sources, review)
+            (work if body.work else publications if body.build else sites).complete(row, body, result, sources, review)
             # Never persist cards in history/idempotent replays or delay a paid reply.
             if ads and not review and not body.resource and not re.search(r"\bElectron/", request.headers.get("user-agent", ""), re.I):
                 try:
@@ -877,7 +886,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                             "charge_irt": charge,
                             "request_id": body.request_id,
                         }
-                        (publications if body.build else sites).complete(row, body, result, sources, review)
+                        (work if body.work else publications if body.build else sites).complete(row, body, result, sources, review)
                         complete = True
                         yield event("done", result)
                         return

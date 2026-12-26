@@ -8,7 +8,8 @@ import secrets
 import time
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
+from . import project_code
 from pydantic import Field
 
 from .blueprint import Input, Locale, PROMPT, parse, render
@@ -16,6 +17,7 @@ from .blueprint import Input, Locale, PROMPT, parse, render
 
 class Build(Input):
     lang: Locale
+    custom: bool = False
     previous: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
@@ -24,6 +26,7 @@ class Destination(Input):
 
 
 class Confirmation(Input):
+    reviewed: bool = False
     approval: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
@@ -63,20 +66,25 @@ class Publications:
         with self.store.connect() as db:
             previous = body.build.previous
             page = self.load(db, row, previous, body.conversation_id)[1]["design"] if previous else None
-            prompt = PROMPT + json.dumps(dict(language=body.build.lang, previous=page, request=body.message),
+            custom = body.build.custom or bool(page and 'files' in page)
+            prompt = (project_code.PROMPT if custom else PROMPT) + json.dumps(dict(language=body.build.lang, previous=page, request=body.message),
                                          ensure_ascii=False)
             messages, sources = self.store.projects.context(db, row["subject"], body.conversation_id, body.model, prompt)
-        return True, messages, sources
+        return ("code" if custom else "site"), messages, sources
 
     @staticmethod
     def card(identifier, state, data):
-        return dict(id=identifier, state=state, brand=data["design"]["brand"], target=data.get("target"))
+        return dict(id=identifier, state=state, brand=data["design"]["brand"], target=data.get("target"), files=data["design"].get("files"))
 
     def complete(self, row, body, result, sources, review):
         identifier = secrets.token_hex(16)
         try:
-            design = parse(result["text"])
-            data = dict(design=design, template=render(design))
+            if review == "code":
+                data = project_code.project(result["text"], body.build.lang)
+                design = data["design"]
+            else:
+                design = parse(result["text"])
+                data = dict(design=design, template=render(design))
             result["text"] = "Laravel · " + design["brand"] + "\n" + design["title"]
         except (ValueError, TypeError, RecursionError, OverflowError):
             data = None
@@ -120,11 +128,13 @@ class Publications:
                        self.pack(dict(args=args, target=host["target"], plan=plan["plan"])), now + 120))
         return dict(approval=operation, target=host["target"], files=plan["files"])
 
-    async def execute(self, row, identifier, approval=None):
+    async def execute(self, row, identifier, approval=None, reviewed=False):
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             state, data = self.load(db, row, identifier)
             if approval:
+                if "project" in data["template"] and not reviewed:
+                    raise HTTPException(409)
                 intent = db.execute("""SELECT * FROM publish_intents WHERE draft=? AND id=?
                     AND session_id=? AND expires>?""", (identifier, approval, row["id"], int(time.time()))).fetchone()
                 if not intent or state != "draft":
@@ -171,13 +181,23 @@ def install_publications(app, store, resources, authenticated):
         html = data["template"]["page"].replace("<form ", '<form inert ')
         return HTMLResponse(html)
 
+    @app.get("/api/publications/{identifier}/source")
+    async def source(identifier: str, request: Request):
+        with store.connect() as db:
+            _, data = service.load(db, authenticated(request), identifier)
+        files = data["design"].get("files")
+        if not files:
+            raise HTTPException(404)
+        return Response(project_code.archive(files), media_type="application/zip",
+                        headers={"Content-Disposition": "attachment; filename=laravel-source.zip"})
+
     @app.post("/api/publications/{identifier}/prepare")
     async def prepare(identifier: str, request: Request, body: Destination):
         return await service.prepare(authenticated(request, True), identifier, body.key)
 
     @app.post("/api/publications/{identifier}/publish")
     async def publish(identifier: str, request: Request, body: Confirmation):
-        return await service.execute(authenticated(request, True), identifier, body.approval)
+        return await service.execute(authenticated(request, True), identifier, body.approval, body.reviewed)
 
     @app.post("/api/publications/{identifier}/undo")
     async def undo(identifier: str, request: Request):

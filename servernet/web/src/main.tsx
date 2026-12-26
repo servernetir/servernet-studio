@@ -13,6 +13,8 @@ import {ConnectedServices} from './connectors';
 import {Cloud, Globe, X} from 'lucide-react';
 import {ResourceActions,ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
 import {PanelsTopLeft} from 'lucide-react';
+import {requestWork,wantsProject} from './work-route';
+import {WorkPlan,labels,type Plan} from './work';
 import {websiteRoute} from './website-route';
 import {Publication,publishing,type Draft} from './publications';
 import {resourceCopy} from './resource-copy';
@@ -99,13 +101,17 @@ export function App() {
   const suggested=useMemo(()=>!site&&!skipMatch&&!resource?matchResource(text,catalog.items):'',[site,skipMatch,resource,text,catalog.items]);
   const [builds,setBuilds]=useState<Draft[]>([]);
   const [builder,setBuilder]=useState('');
+  const [job,setJob]=useState<Plan|null>(null);
+  const [custom,setCustom]=useState<boolean|null>(null);
+  const task=site||builder||skipMatch?undefined:requestWork(text,catalog.items,resource);
   const hosts=managedSites(catalog.items);
-  const route=site||builder||skipMatch||resource&&!hosts.some(h=>h.id===resource)?undefined:websiteRoute(text,hosts,resource,builds);
+  const route=task||site||builder||skipMatch||resource&&!hosts.some(h=>h.id===resource)?undefined:websiteRoute(text,hosts,resource,builds);
   const autoHost=hosts.find(h=>h.id===route?.host);
   const currentSite=site||(autoHost&&route?.file?{...autoHost,title:route.file,resource:route.file}:null);
   const prior=builder==='new'?'':builder||route?.previous;
   const designing=!currentSite&&(!!builder||!!route);
-  const selectedResource=currentSite||designing?'':resource||suggested;
+  const selectedResource=currentSite||designing?'':task?.key||resource||suggested;
+  const isProject=!!builds.find(d=>d.id===prior)?.files||(custom??wantsProject(text));
   const destination=builder?hosts.find(h=>h.target===builds.find(d=>d.id===builder)?.target)?.id||resource||undefined:route?.preferred;
   const bt=publishing[locale];
   const [image, setImage] = useState<string|null>(null);
@@ -303,7 +309,7 @@ export function App() {
   }
 
   function clearSite() {
-    setBuilds([]);
+    setJob(null);setCustom(null);setBuilds([]);
     setBuilder('');
     setLastResource('');
     setResource('');
@@ -465,6 +471,8 @@ export function App() {
     if (busy || pending || !model || !text.trim() || (image && !currentModel?.vision)) return;
     ++requestVersion.current;
     const sponsorVersion = adsConsentVersion.current;
+    if(task&&!task.key){setResourceDialog('');return;}
+    setJob(null);setCustom(null);
     const message = text.trim();
     setLastResource('');
     setSkipMatch(false);
@@ -491,8 +499,8 @@ export function App() {
       const response = await api('/api/chat', {
         method: 'POST',
         body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{}),
-          ...(designing?{build:{lang:locale,...(prior?{previous:prior}:{})}}:{}),
-          ...(selectedResource?{resource:selectedResource}:{}),
+          ...(designing?{build:{lang:locale,...(isProject?{custom:true}:{}),...(prior?{previous:prior}:{})}}:{}),
+          ...(selectedResource?{resource:selectedResource,...(task?.key?{work:task.mode,lang:locale}:{})}:{}),
           ...(currentSite?{site:{connector:currentSite.id,resource:currentSite.resource}}:{})}),
       });
       const reader = response.body!.getReader();
@@ -519,6 +527,7 @@ export function App() {
           if (name === 'done') {
             finished = true;
             setLastResource(selectedResource);
+            if(value.work)setJob(value.work);
             if(designing)setBuilder('');
             if(value.build)setBuilds(old=>[...old.slice(-9),{...value.build,preferred:destination}]);
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
@@ -765,6 +774,7 @@ export function App() {
                   </div>
                 </article>{adsPilot && adsConsent && !desktopAdsUnsupported && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
               })}
+              {job&&!busy&&!pending&&<WorkPlan key={job.id} plan={job} locale={locale} csrf={csrf} close={()=>setJob(null)}/>}
               {lastResource&&!busy&&!pending&&!site&&<ResourceActions catalog={catalog} locale={locale} source={lastResource}
                 open={setResourceDialog} edit={entry=>setSiteDialog({entry})}/>}
               {builds.map(d=><Publication key={d.id} draft={d} locale={locale} catalog={catalog} csrf={csrf} disabled={busy||pending}
@@ -787,12 +797,13 @@ export function App() {
               <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
               {image&&<ImageAttachmentPreview locale={locale} source={image} remove={()=>setImage(null)}/>}
               {image&&!currentModel?.vision&&<div className="notice">{f.useVision}</div>}
+              {designing&&<label className="work-option"><input type="checkbox" checked={isProject} disabled={busy||!!builds.find(d=>d.id===prior)?.files} onChange={e=>setCustom(e.target.checked)}/> {labels[locale].custom}</label>}
               {designing&&<div className="site-chip build-chip"><button type="button" onClick={()=>input.current?.focus()}>
                 <PanelsTopLeft size={17}/><span>{prior?bt.edit+' · '+builds.find(d=>d.id===prior)?.brand:bt.mode}{destination?' · '+hosts.find(h=>h.id===destination)?.target:''}</span></button>
-                <button type="button" disabled={busy} onClick={()=>{setBuilder('');setSkipMatch(true);}} aria-label={bt.cancel}><X size={16}/></button></div>}
+                <button type="button" disabled={busy} onClick={()=>{setBuilder('');setCustom(null);setSkipMatch(true);}} aria-label={bt.cancel}><X size={16}/></button></div>}
               {selectedResource&&<div className="site-chip resource-chip">
                 <button type="button" disabled={busy||pending} title={rt.manage} onClick={()=>setResourceDialog(selectedResource)}>
-                  <Cloud size={17}/><span><small>{suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
+                  <Cloud size={17}/><span><small>{task?.key?task.mode.toUpperCase():suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
                 </button>
                 <button type="button" onClick={()=>{setResource('');setError('');setSkipMatch(true);}} disabled={busy} aria-label={rt.remove}><X size={16}/></button>
               </div>}

@@ -39,12 +39,18 @@ def panel(setup):
         op = data["op"]
         if op == "list":
             payload = {"items": [VPS, HOST, DOMAIN]}
+        elif op == "detail" and data["key"] == "dns-44":
+            payload = {"item":dict(key="dns-44",kind="dns",name="dns.example",status="active")}
+        elif op == "dns_list":
+            payload = dict(revision="test-revision",domain="dns.example",records=[dict(id=10,type="A",name="www",content="192.0.2.1")])
         elif op == "detail":
             item = next(i for i in [VPS, HOST, DOMAIN] if i["key"] == data["key"])
             payload = {"item": item | {"revision": state.get("revision", "test-revision")}}
         else:
             assert data["revision"] == "test-revision"
-            if op == "build_check":
+            if op in ("wp_apply","dns_apply"):
+                payload = {"accepted":True, "inventory":{"posts":[],"version":"fake"}}
+            elif op == "build_check":
                 assert data["key"] == HOST["key"]
                 payload = dict(plan="sealed",files=["index.html"],domain="shop.example")
             elif op == "build_publish":
@@ -212,3 +218,64 @@ def test_bad_publication_is_never_executed_or_echoed(setup, panel, bad):
     response = browser.post("/api/chat", json=body, headers=header)
     assert 'build_invalid' in response.text and 'secret-canary' not in response.text and not log
     assert not browser.get("/api/conversations/"+chat["conversation_id"]).json().get("builds")
+
+
+@pytest.mark.parametrize("kind,key,change,op",[
+    ("dns","dns-44",{"action":"delete","id":10},"dns_apply"),
+    ("vps","service-41",{"action":"reboot"},"power"),
+    ("wordpress","service-32",{"action":"inventory"},"wp_apply"),
+    ("wordpress","service-32",{"action":"create","title":"demo","type":"page"},"wp_apply"),
+])
+def test_managed_work(setup,panel,kind,key,change,op):
+    _,browser,calls,mode,_=setup
+    h,chat,state,log=panel
+    mode["text"]=json.dumps({"change":change})
+    r=browser.post("/api/chat",json=chat|dict(resource=key,work=kind),headers=h)
+    plan=json.loads(r.text.split("data: ")[1])["work"]
+    assert plan["key"]==key and not any(x["op"]==op for x in log)
+    assert b"secret-canary" not in calls[-1].content
+    url="/api/work/"+plan["id"]+"/confirm"
+    assert browser.post(url).status_code==403
+    assert browser.post(url,headers=h).json()["accepted"]
+    assert browser.post(url,headers=h).status_code==409
+    assert log[-1]["op"]==op and log[-1]["key"]==key
+    assert len([r for r in log if r["op"]==op])==1
+
+
+@pytest.mark.parametrize("mode,key,action",[
+    ("dns","dns-44",{"action":"delete","id":55}),
+    ("vps","service-41",{"action":"reboot","key":"service-777"}),
+    ("wordpress","service-32",{"action":"edit","id":1,"title":"oops"}),
+    ("wordpress","service-32",{"action":"shell"}),
+])
+def test_forbidden_work(setup,panel,mode,key,action):
+    _,browser,_,mock,_=setup
+    h,chat,state,log=panel
+    mock["text"]=json.dumps({"change":action})
+    r=browser.post("/api/chat",json=chat|dict(resource=key,work=mode),headers=h)
+    assert r.status_code==200 and '"work":' not in r.text and all(x['op'] in ('detail','dns_list') for x in log)
+
+
+def test_custom_project_requires_code_review(setup,panel):
+    _,browser,_,mode,_=setup
+    h,chat,state,log=panel
+    files={"routes/web.php":"<?php // route","resources/views/home.blade.php":"<main>demo</main>"}
+    mode["text"]=json.dumps(dict(brand="example",title="demo",preview="<main>demo</main>",files=files))
+    r=browser.post("/api/chat",json=chat|dict(build=dict(lang="en",custom=True)),headers=h)
+    draft=json.loads(r.text.split("data: ")[1])["build"]
+    assert draft['files']==files
+    path="/api/publications/"+draft["id"]
+    assert browser.get(path+"/source").content.startswith(b"PK")
+    a=browser.post(path+"/prepare",json=dict(key=HOST["key"]),headers=h).json()["approval"]
+    assert browser.post(path+"/publish",json=dict(approval=a),headers=h).status_code==409
+    assert browser.post(path+"/publish",json=dict(approval=a,reviewed=True),headers=h).json()["state"]=="live"
+    assert state["manifest"]["project"]==files
+    browser.cookies.clear()
+    assert browser.get(path+"/source").status_code==401
+
+
+@pytest.mark.parametrize("path",["../index.php",".env","app/../../file.php","public/test.php","vendor/app.php"])
+def test_project_paths(path):
+    from servernet.hosted.project_code import project
+    with pytest.raises(ValueError):
+        project(json.dumps(dict(brand="a",title="b",preview="x",files={"routes/web.php":"<?php",path:"<?php"})),"en")
