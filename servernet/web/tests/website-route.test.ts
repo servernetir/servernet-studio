@@ -25,3 +25,4 @@ test('existing website',()=>{
 test('stores start in the builder and use the explicit destination',()=>{
  assert.equal(websiteRoute('یه فروشگاه آنلاین روی www.b.test بساز',[a,b],'',[])?.preferred,b.id);
 });
+test('simple Persian store request',()=>assert.equal(websiteRoute('یه فروشگاه درست کن',[a],'',[])?.preferred,a.id));

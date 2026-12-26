@@ -50,3 +50,8 @@ test('natural edits discover the actual site, never guess a different service',(
  assert.equal(requestWork('وردپرس افزونه نصب کن',all,'')?.mode,'wordpress');
  assert.ok(wantsProject('یه فروشگاه آنلاین بساز'));
 });
+test('store builds and existing shop edits stay separate',()=>{
+ assert.ok(wantsProject('یه فروشگاه بساز'));
+ assert.equal(requestWork('یه فروشگاه درست کن',all,''),undefined);
+ assert.equal(requestWork('قیمت فروشگاهم رو تغییر بده',all,'')?.mode,'website');
+});

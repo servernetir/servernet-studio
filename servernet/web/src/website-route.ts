@@ -7,8 +7,8 @@ const normalize=(text:string)=>text.toLowerCase().replace(/ي/g,'ی').replace(/�
 export function websiteRoute(text:string, hosts:Host[], selected:string, versions:Version[]){
  const q=normalize(text);
  if(!q||/چطور|آموزش|چگونه|نساز|نمی ?خوا|نکن|تغییر نده|نصب نش|نمی شه|راهنمایی|توضیح بده|\b(how|tutorial|don't|do not|never|explain|nasıl|yapma|kurma)\b/.test(q))return;
- const build=/سایت|لاراول|فروشگاه اینترنتی|فروشگاه آنلاین|لندینگ|\b(laravel|web ?site|site|sitesi|landing page|online store)\b/.test(q)
-  && (/توسعه بده|برنامه نویسی کن|کدنویسی کن|بساز|برام طراحی|طراحی کن|ایجاد کن|راه اندازی کن|پیاده کن|\b(build|make|create|design|develop|generate|yap|kur|oluştur|tasarla)\b/.test(q)
+ const build=/سایت|لاراول|فروشگاه|لندینگ|\b(laravel|web ?site|site|sitesi|landing page|online store)\b/.test(q)
+  && (/توسعه بده|درست کن|برنامه نویسی کن|کدنویسی کن|بساز|برام طراحی|طراحی کن|ایجاد کن|راه اندازی کن|پیاده کن|\b(build|make|create|design|develop|generate|yap|kur|oluştur|tasarla)\b/.test(q)
    || (/لاراول|\blaravel\b/.test(q)&&/نصب کن|نصبش کن|نصب بشه|\binstall\b/.test(q)));
  const edit=/سایتم.*(?:اینجوری|اینطوری|این شکلی|می ?خوام.*کنم)|تغییر|عوض کن|ویرایش|اصلاح کن|اضافه کن|جایگزین کن|حذف کن|رنگ.*کن|بزرگ کن|کوچیک کن|\b(edit|change|replace|update|revise|değiştir|düzenle)\b/.test(q);
  const file=text.trim().match(/(?:^|\s)([a-z0-9_-]+\.(?:html?|css))(?=\s|$|[،؟?!])/i)?.[1];
@@ -30,7 +30,7 @@ export function websiteRoute(text:string, hosts:Host[], selected:string, version
      return {file,host:host.id};
    return;
  }
- if(build||(!edit&&/سایت|لاراول|فروشگاه اینترنتی|فروشگاه آنلاین|لندینگ|\b(laravel|web ?site|site|sitesi|landing page|online store)\b/.test(q)
+ if(build||(!edit&&/سایت|لاراول|فروشگاه|لندینگ|\b(laravel|web ?site|site|sitesi|landing page|online store)\b/.test(q)
      &&/می ?خوام|می ?خواهم|\b(want|istiyorum)\b/.test(q)))
    return {preferred:host?.id||(explicit?'':undefined)};
 }

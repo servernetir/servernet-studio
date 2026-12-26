@@ -21,7 +21,7 @@ export function requestWork(text:string,items:Item[],selected:string){
  const make=/بساز|راه اندازی|طراحی کن|ایجاد کن|پیاده کن|نصب کن|\b(build|create|make|install|design|develop|kur|oluştur)\b/.test(q);
  const explicit=items.some(i=>i.kind==='hosting'&&!!i.domain&&q.split(/[^a-z0-9.-]/).some(s=>s.replace(/\.$/,'').replace(/^www\./,'')===i.domain!.toLowerCase().replace(/^www\./,'')));
  const owns=explicit||attached?.kind==='hosting'||/سایتم|سایت من|سایت خود|هاستم|هاست من|سایت فعلی|فروشگاهم|\b(my (?:web)?site|existing site|sitem)\b/.test(q);
- const whole=/سایت جدید|یه سایت|یک سایت|سایت تازه|از صفر|نصب کن|landing page|لندینگ|\b(a (?:new )?(?:web)?site|new site)\b/.test(q);
+ const whole=/یه فروشگاه|یک فروشگاه|سایت جدید|یه سایت|یک سایت|سایت تازه|از صفر|نصب کن|landing page|لندینگ|\b(a (?:new )?(?:web)?site|new site)\b/.test(q);
  const admin=/افزونه|پلاگین|پوسته|تنظیمات|نصب|فعال کن|زباله دان|\b(plugin|install|activate|theme|settings|trash|restore)\b/.test(q);
  const manual=/\.(?:html?|css|php|js|env)\b/.test(q);
  const editing=!admin&&!dns&&!vps&&!manual&&!whole&&(
@@ -43,7 +43,7 @@ export function requestWork(text:string,items:Item[],selected:string){
  return {mode,key:matches[0].key,kind:matches[0].kind};
 }
 
-export const wantsProject=(text:string)=>/پنل کاربری|داشبورد|چند ?صفحه|فروشگاه (?:آنلاین|اینترنتی)|سبد خرید|ثبت نام|online store|multi.page|dashboard|shopping cart/i.test(text)||/لاراول|\blaravel\b/i.test(text)&&
+export const wantsProject=(text:string)=>/پنل کاربری|داشبورد|چند ?صفحه|فروشگاه|سبد خرید|ثبت نام|online store|multi.page|dashboard|shopping cart/i.test(text)||/لاراول|\blaravel\b/i.test(text)&&
  /پروژه|چند ?صفحه|کدنویسی|برنامه نویسی|کنترلر|مدل داده|دیتابیس|پایگاه داده|پنل|توسعه|محاسبه|فروشگاه|\b(project|app|controller|database|custom|blade|crud|dashboard|proje|uygulama)\b/i.test(text);
 
 export function laravelFiles(message:string){

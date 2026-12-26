@@ -808,6 +808,9 @@ export function App() {
               <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
               {image&&<ImageAttachmentPreview locale={locale} source={image} remove={()=>setImage(null)}/>}
               {image&&!currentModel?.vision&&<div className="notice">{f.useVision}</div>}
+              {(autoEdit||designing)&&model!=='studio-free-chat'&&<small className="work-option">
+                {labels[locale].limit} {(designing&&isProject?8192:4096).toLocaleString(locale)}
+              </small>}
               {designing&&<label className="work-option"><input type="checkbox" checked={isProject} disabled={busy||!!builds.find(d=>d.id===prior)?.files} onChange={e=>setCustom(e.target.checked)}/> {labels[locale].custom}</label>}
               {designing&&<div className="site-chip build-chip"><button type="button" onClick={()=>input.current?.focus()}>
                 <PanelsTopLeft size={17}/><span>{prior?bt.edit+' · '+builds.find(d=>d.id===prior)?.brand:bt.mode}{destination?' · '+hosts.find(h=>h.id===destination)?.target:''}</span></button>

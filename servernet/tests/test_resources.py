@@ -478,3 +478,18 @@ def test_unknown_site_engine_never_guesses_index(setup,panel):
     out=browser.post("/api/chat",json=chat|dict(resource=HOST["key"],work="website"),headers=h)
     assert out.status_code==409
     assert log[-1]["change"]==dict(action="discover")
+
+@pytest.mark.parametrize("reason",["length","content_filter"])
+def test_cutoff_cannot_create_review_even_if_prefix_is_valid(setup,panel,reason):
+    _,browser,calls,mode,_=setup
+    h,chat,_,log=panel
+    mode.update(text=json.dumps(DESIGN),finish_reason=reason)
+    body=chat|dict(build=dict(lang="fa"))
+    response=browser.post("/api/chat",json=body,headers=h)
+    result=json.loads(response.text.split("data: ")[1])
+    assert json.loads(calls[-1].content)["max_tokens"]==4096
+    assert "build" not in result and "کامل نکرد" in result["text"] and not log
+    assert result["charge_irt"]==37
+    before=len(calls)
+    assert browser.post("/api/chat",json=body,headers=h).status_code==200
+    assert len(calls)==before

@@ -107,7 +107,7 @@ def setup(tmp_path):
                 chunk["servernet_charge_irt"] = 37
             text = (
                 "data: "
-                + json.dumps({"choices": [{"delta": {"content": mode.get("text", "پاسخ آزمایشی")}}]})
+                + json.dumps({"choices": [{"delta": {"content": mode.get("text", "پاسخ آزمایشی")}, "finish_reason":mode.get("finish_reason","stop")}]})
                 + "\n\n"
             )
             text += "data: " + json.dumps(chunk) + "\n\ndata: [DONE]\n\n"

@@ -66,3 +66,5 @@ Free Chat بعد از پیکربندی کلید OpenRouter روی Gateway ظاه
 A website request is scoped to one owned, enabled hosting service. Resolve its current engine on that account before consulting the selected model. The same chat request supports bounded source discovery for static HTML/CSS and existing Laravel sites, plus public WordPress page selection and versioned content edits. Matching Studio landings become a new private draft only when the owner, service, domain and active deployment match. Unknown launchers stop discovery.
 
 Review applies a fixed patch to the panel-provided versions. The model cannot select another account, read a missing path or call a tool directly. One-time confirmation and the existing 15-minute file undo remain in effect. Planning a change does not modify the site.
+
+For ordinary streaming models, cap site discovery and landing design responses at 4096 tokens. Explicit custom builds retain 8192. Show the cap in the composer. If the provider cuts a response short, record settled usage once and discard the incomplete proposal. Free Chat retains its separate panel limits.
