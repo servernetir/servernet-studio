@@ -5,7 +5,7 @@ import type {Locale} from './copy';
 import {managedSites,type Catalog} from './resources';
 import './publications.css';
 
-export type Draft={id:string;state:'draft'|'check'|'live'|'restored';brand:string;target?:string};
+export type Draft={id:string;state:'draft'|'check'|'live'|'restored';brand:string;target?:string;preferred?:string};
 type Plan={target:string;files:string[];approval:string};
 export const publishing={
  fa:{start:'ساخت سایت لاراول',tip:'سایت و بخش‌های آن را توصیف کن…',mode:'طراحی لاراول · اول پیش‌نمایش',draft:'پیش‌نویس',live:'منتشر شد',restored:'بازگردانی شد',
@@ -31,19 +31,12 @@ export const publishing={
   safe:'İletişim formu yayından sonra çalışır. Onay vermeden sunucuda değişiklik yapılmaz.',note:'Yayın öncesi içeriği, fiyatları ve iletişim bilgilerini kontrol edin.'}
 };
 
-export function wantsSite(text:string){
- const q=text.toLowerCase().replaceAll('\u200c',' ');
- return /سایت|وبسایت|لاراول|\b(laravel|web ?site|site|website|sitesi|landing page)\b/.test(q)
-  && /بساز|برام طراحی|طراحی کن|می ?خوام|می ?خواهم|ایجاد کن|راه اندازی کن|پیاده کن|\b(build|make|create|design|develop|want|generate|yap|kur|oluştur|istiyorum|tasarla)\b/.test(q)
-  && !/چطور|آموزش|نساز|چگونه|نمی ?خوام|\b(how|tutorial|don't|do not|nasıl)\b/.test(q);
-}
-
 export function Publication({draft:d,locale,catalog,csrf,change,revise,disabled}:{draft:Draft;locale:Locale;catalog:Catalog;csrf:string;
   change:(next:Draft)=>void;revise:()=>void;disabled:boolean}){
  const t=publishing[locale],hosts=managedSites(catalog.items);
  const [selected,select]=useState(''),[plan,setPlan]=useState<Plan|null>(null),[busy,setBusy]=useState(false);
  const [restore,setRestore]=useState(false),[pin,setPin]=useState(''),[error,setError]=useState(false);
- const key=selected||(hosts.length===1?hosts[0].id:'');
+ const key=hosts.find(h=>h.id===(selected||d.preferred))?.id||(!selected&&d.preferred===undefined&&hosts.length===1?hosts[0].id:'');
  const path='/api/publications/'+d.id+'/';
  const url='https://'+d.target+'/';
  async function run(action:'prepare'|'publish'|'undo'|'inbox'){
@@ -69,7 +62,7 @@ export function Publication({draft:d,locale,catalog,csrf,change,revise,disabled}
    <button className="secondary-button revise" disabled={disabled||busy} onClick={revise}>{t.edit}</button></div>
   {d.state==='draft'&&!plan&&<><p>{hosts.length?t.safe:t.none}</p>
    {hosts.length>0&&<div className="laravel-row"><select dir="ltr" aria-label={t.choose} disabled={disabled||busy} value={key} onChange={e=>select(e.target.value)}>
-    {hosts.length!==1&&<option value="">{t.choose}</option>}
+    {(!key||hosts.length!==1)&&<option value="">{t.choose}</option>}
     {hosts.map(h=><option key={h.id} value={h.id}>{h.target} · #{h.id.slice(8)}</option>)}</select>
    <button className="catalog-primary inspect" disabled={!key||disabled||busy} onClick={()=>run('prepare')}>{t.prepare}</button></div>}</>}
   {d.state==='live'&&<><div className="laravel-row"><a dir="ltr" href={url} target="_blank" rel="noopener noreferrer">{d.target} ↗</a>
