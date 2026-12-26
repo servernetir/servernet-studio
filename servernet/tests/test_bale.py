@@ -64,8 +64,12 @@ def test_signed_bale_handoff_previews_once_and_revocation_stops_session(tmp_path
         embedded = "/auth/bale/embedded"
         new_form = {"ticket": "b" * 64}
         assert browser.post(embedded, data = new_form, headers = origin).status_code == 403
+        for invalid in ["null", "http://servernet.ir", "https://other.servernet.ir", "https://servernet.ir.example"]:
+            assert browser.post(embedded, data = new_form, headers = {"Origin": invalid}).status_code == 403
         with TestClient(app, base_url = settings.origin, follow_redirects = False) as mini:
-            page = mini.post(embedded, data = new_form, headers = {"Origin": "https://servernet.cloud"})
+            cloud = mini.post(embedded, data = {"ticket": "c" * 64}, headers = {"Origin": "https://servernet.cloud"})
+            assert cloud.status_code == 200 and "set-cookie" not in cloud.headers
+            page = mini.post(embedded, data = new_form, headers = {"Origin": "https://servernet.ir"})
             assert page.status_code == 200 and "set-cookie" not in page.headers
             assert "x-frame-options" not in page.headers
             assert "https://web.bale.ai" in page.headers["content-security-policy"]
