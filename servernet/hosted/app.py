@@ -21,6 +21,7 @@ from contextlib import contextmanager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from servernet.hosted.bale import install_bale
 from servernet.hosted.work import install_work
 from urllib.parse import urlencode, urlsplit
 
@@ -420,7 +421,11 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             return JSONResponse({"detail": "Invalid request length."}, 400)
         if length > request_limit(request.url.path, request.headers.get("origin"), settings.origin):
             return JSONResponse({"detail": "Request is too large."}, 413)
+        bale_proof = await authorize_bale(request)
+        if bale_proof is False:
+            return JSONResponse({"detail": "Reopen Studio from Bale."}, 401, headers={"Cache-Control": "no-store"})
         response = await call_next(request)
+        await notify_bale(request, response, bale_proof)
         referrer_policy = "no-referrer"
         form_targets = "'self'"
         if (
@@ -471,6 +476,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
             "Accept": "application/json",
         }
 
+    authorize_bale, notify_bale = install_bale(app, settings, store, client, authenticated)
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
     resources = install_resources(app, settings, store, client, authenticated, headers)
