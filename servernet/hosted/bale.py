@@ -6,7 +6,7 @@ import re
 
 import httpx
 from fastapi import HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 
 def install_bale(app, settings, store, client, authenticated):
@@ -20,9 +20,12 @@ def install_bale(app, settings, store, client, authenticated):
             "BEGIN DELETE FROM bale_sessions WHERE session=old.id; END"
         )
 
+    @app.post("/auth/bale/embedded", response_class = HTMLResponse)
     @app.post("/auth/bale")
     async def launch(request: Request):
-        if request.headers.get("origin") != settings.console:
+        embedded = request.url.path == "/auth/bale/embedded"
+        origin = "https://servernet.cloud" if embedded else settings.console
+        if request.headers.get("origin") != origin:
             raise HTTPException(403, "Launch from ServerNet.")
         content_type = request.headers.get("content-type", "").split(";")[0]
         data = await request.body()
@@ -50,6 +53,15 @@ def install_bale(app, settings, store, client, authenticated):
                 "INSERT INTO bale_sessions VALUES(?,?,?)",
                 (hashlib.sha256(cookie.encode()).hexdigest(), binding, store.encrypt(draft) if draft else None),
             )
+        if embedded:
+            # This document alone can be framed by Bale. It never sets or consumes
+            # the regular Studio login cookie, even in a first-party WebView.
+            html = (settings.assets / "index.html").read_text(encoding = "utf-8")
+            if '<head>' not in html or not re.fullmatch(r"[A-Za-z0-9_-]{43}", cookie):
+                raise HTTPException(503, "Studio is unavailable.")
+            meta = f'<meta name="studio-bale" content="{cookie}" data-draft="{int(bool(draft))}">'
+            request.state.bale_frame = True
+            return HTMLResponse(html.replace("<head>", "<head>" + meta, 1))
         response = RedirectResponse("/#bale" if draft else "/", 303)
         response.set_cookie(
             settings.cookie, cookie, max_age = ttl, secure = not settings.testing,
@@ -74,6 +86,8 @@ def install_bale(app, settings, store, client, authenticated):
             reply = await client.post(
                 settings.console + "/api/studio/bale/check",
                 json = dict(proof, client_secret = settings.client_secret, event = event),
+                # Bucket the console throttle by active grant, not the shared Studio IP.
+                headers = {"Authorization": "Bearer " + proof["digest"]},
                 timeout = 8,
             )
             return reply.status_code == 200 and reply.json().get("active") is True
@@ -81,13 +95,19 @@ def install_bale(app, settings, store, client, authenticated):
             return False
 
     async def authorize(request):
-        cookie = request.cookies.get(settings.cookie)
-        if not cookie or not request.url.path.startswith("/api/") or request.url.path == "/api/logout":
+        embedded = request.headers.get("x-studio-bale")
+        if embedded is not None and (not re.fullmatch(r"[a-zA-Z0-9_-]{43}", embedded)
+                                     or not request.url.path.startswith("/api/")):
+            return False
+        cookie = embedded or request.cookies.get(settings.cookie)
+        if not cookie or not request.url.path.startswith("/api/"):
             return None
         session = hashlib.sha256(cookie.encode()).hexdigest()
         with store.connect() as db:
             link = db.execute("SELECT binding FROM bale_sessions WHERE session=?", (session,)).fetchone()
         if not link:
+            return False if embedded else None
+        if request.url.path == "/api/logout":
             return None
         try:
             row = store.session(cookie)

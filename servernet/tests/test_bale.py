@@ -14,9 +14,10 @@ def test_signed_bale_handoff_previews_once_and_revocation_stops_session(tmp_path
     settings = Settings(
         origin = "https://studio.servernet.test",
         client_secret = "x" * 44, encryption_key = Fernet.generate_key().decode(),
-        database = tmp_path / "studio.db",
+        database = tmp_path / "studio.db", assets = tmp_path,
         source_url = "https://github.com/servernetir/servernet-studio", testing = True,
     )
+    (tmp_path / "index.html").write_text('<html><head><title>Studio</title></head><body></body></html>')
     used = []
     active = [True]
     draft = "صفحه تماس سایتم را بساز"
@@ -59,6 +60,29 @@ def test_signed_bale_handoff_previews_once_and_revocation_stops_session(tmp_path
         headers = {"origin": settings.origin, "x-csrf-token": session["csrf"]}
         assert browser.post(path, headers = headers).json()["draft"] == draft
         assert browser.post(path, headers = headers).json()["draft"] == ""
+        import re
+        embedded = "/auth/bale/embedded"
+        new_form = {"ticket": "b" * 64}
+        assert browser.post(embedded, data = new_form, headers = origin).status_code == 403
+        with TestClient(app, base_url = settings.origin, follow_redirects = False) as mini:
+            page = mini.post(embedded, data = new_form, headers = {"Origin": "https://servernet.cloud"})
+            assert page.status_code == 200 and "set-cookie" not in page.headers
+            assert "x-frame-options" not in page.headers
+            assert "https://web.bale.ai" in page.headers["content-security-policy"]
+            assert "test-only-grant" not in page.text and "no-store" in page.headers["cache-control"]
+            value = re.search('name="studio-bale" content="([^"]+)"', page.text)[1]
+            assert mini.get("/api/session").status_code == 401
+            hdr = {"x-studio-bale": value}
+            normal = mini.get("/api/session", headers = hdr)
+            assert normal.status_code == 200 and normal.headers["x-frame-options"] == "DENY"
+            assert browser.get("/api/session", headers = {"x-studio-bale": "c" * 43}).status_code == 401
+            assert mini.post(path, headers = hdr).status_code == 403
+            hdr.update({"origin": settings.origin, "x-csrf-token": normal.json()["csrf"]})
+            assert mini.post(path, headers = hdr).json()["draft"] == draft
+            assert mini.post(path, headers = hdr).json()["draft"] == ""
+            active[0] = False
+            assert mini.get("/api/session", headers = hdr).status_code == 401
+        assert browser.get("/").headers["x-frame-options"] == "DENY"
         active[0] = False
         assert browser.get("/api/session").status_code == 401
         assert browser.get("/api/conversations").status_code == 401

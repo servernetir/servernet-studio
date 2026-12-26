@@ -454,6 +454,12 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 ),
             }
         )
+        if getattr(request.state, "bale_frame", False) and response.status_code == 200:
+            del response.headers["X-Frame-Options"]
+            response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace(
+                "frame-ancestors 'none'", "frame-ancestors https://web.bale.ai https://*.bale.ai https://bale.ai"
+            ).replace("form-action 'self'", "frame-src 'self'; form-action 'none'")
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
         if response.status_code == 200 and re.fullmatch(r"/api/publications/[0-9a-f]{32}/preview", request.url.path):
             response.headers["X-Frame-Options"] = "SAMEORIGIN"
             response.headers["Content-Security-Policy"] = (
@@ -462,7 +468,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         return response
 
     def authenticated(request, mutate = False):
-        row = store.session(request.cookies.get(settings.cookie, ""))
+        row = store.session(request.headers.get("x-studio-bale") or request.cookies.get(settings.cookie, ""))
         if mutate and (
             request.headers.get("origin") != settings.origin
             or not secrets.compare_digest(request.headers.get("x-csrf-token", ""), row["csrf"])
@@ -703,6 +709,8 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         with store.connect() as db:
             db.execute("DELETE FROM sessions WHERE id=?", (row["id"],))
         response = JSONResponse({"ok": True})
+        if request.headers.get("x-studio-bale"):
+            return response
         response.delete_cookie(
             settings.cookie, path = "/", secure = not settings.testing, httponly = True, samesite = "lax"
         )

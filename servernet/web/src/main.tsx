@@ -2,6 +2,7 @@
 // Copyright 2026 ServerNet contributors
 import {Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {startBale} from './bale';
 import {ArrowUp, ArrowUpRight, ChartNoAxesColumnIncreasing, Code2, FolderOpen, Lightbulb, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, Sun, Wallet} from 'lucide-react';
 import {copy, workspaceCopy, type Locale} from './copy';
 import {priceText, readModels, supportsStudio, type Model} from './catalog';
@@ -34,6 +35,7 @@ import './inference.css';
 type Message = {role: string; content: string; media?: MediaJob; image?: string; sponsor?: Sponsor};
 type Theme = 'light' | 'dark';
 type WorkspaceDialog = {kind: 'project'; project: Project | null} | {kind: 'history' | 'usage'};
+const embeddedBale = startBale();
 const LANGUAGE_KEY = 'servernet.studio.language';
 const THEME_KEY = 'servernet.studio.theme';
 const PERSONAL_CONVERSATIONS = '/api/conversations?unfiled=true';
@@ -57,7 +59,7 @@ export function App() {
     const lang=location.pathname==='/ads'&&new URLSearchParams(location.search).get('lang');
     if(lang==='fa'||lang==='en'||lang==='tr')return lang;
     const saved = readPreference(LANGUAGE_KEY);
-    return saved === 'fa' || saved === 'tr' ? saved : 'en';
+    return saved === 'fa' || saved === 'tr' ? saved : embeddedBale && saved !== 'en' ? 'fa' : 'en';
   });
   const [theme, setTheme] = useState<Theme>(() => readPreference(THEME_KEY) === 'light' ? 'light' : 'dark');
   const [view, setView] = useState<View>(() => {
@@ -678,6 +680,7 @@ export function App() {
   </div></div>;
 
   if (!ready) return <div className="loading"><img src="/servernet.svg" alt="ServerNet"/>{t.loading}</div>;
+  if (!signed && embeddedBale) return <div className="loading" dir="rtl">نشست به پایان رسید. استودیو را از گفت‌وگوی بله دوباره باز کن.</div>;
   if (!signed) {
     if(view==='ads')return <AdsEntry locale={locale} error={error||''}/>;
     const loginUrl = (method: string) => '/auth/start?' + new URLSearchParams({lang: locale, method, theme});
