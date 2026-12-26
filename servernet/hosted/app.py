@@ -361,7 +361,7 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
-    work: Literal["vps", "wordpress", "dns","laravel"] | None = None
+    work: Literal["vps", "wordpress", "dns","laravel","website"] | None = None
     laravel_files: list[str] | None = Field(default=None,max_length=8)
     laravel_file: str | None = Field(default=None,max_length=160)
     lang: Literal["fa","en","tr"] | None = None
@@ -778,7 +778,7 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
                 if body.build:
                     review, messages, sources = publications.context(row, body)
                 elif body.work:
-                    review, messages, sources = await work.context(row, body)
+                    review, messages, sources = await work.context(row, body, publications)
                 elif body.site:
                     review, messages, sources = await sites.context(row, body)
                 else:

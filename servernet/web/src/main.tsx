@@ -103,9 +103,13 @@ export function App() {
   const [builder,setBuilder]=useState('');
   const [job,setJob]=useState<Plan|null>(null);
   const [custom,setCustom]=useState<boolean|null>(null);
-  const task=site||builder||skipMatch?undefined:requestWork(text,catalog.items,resource);
   const hosts=managedSites(catalog.items);
+  const match=site||builder||skipMatch?undefined:requestWork(text,catalog.items,resource);
+  const draftRoute=match?.mode==='website'?websiteRoute(text,hosts,resource,builds):undefined;
+  const task=draftRoute?.previous&&builds.some(d=>d.id===draftRoute.previous&&d.state==='draft')?undefined:match;
   const sourcePaths=task?.mode==='laravel'?laravelFiles(text):[];
+  const autoEdit=task?.mode==='website'||task?.mode==='laravel'&&!sourcePaths.length;
+  const [readingSite,readSite]=useState(false);
   const route=task||site||builder||skipMatch||resource&&!hosts.some(h=>h.id===resource)?undefined:websiteRoute(text,hosts,resource,builds);
   const autoHost=hosts.find(h=>h.id===route?.host);
   const currentSite=site||(autoHost&&route?.file?{...autoHost,title:route.file,resource:route.file}:null);
@@ -474,6 +478,7 @@ export function App() {
     const sponsorVersion = adsConsentVersion.current;
     if(task&&!task.key){setResourceDialog('');return;}
     if(sourcePaths.length&&!window.confirm(labels[locale].share+'\n'+sourcePaths.join('\n')+' · '+selectedResource))return;
+    readSite(autoEdit);
     setJob(null);setCustom(null);
     const message = text.trim();
     setLastResource('');
@@ -502,7 +507,7 @@ export function App() {
         method: 'POST',
         body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{}),
           ...(designing?{build:{lang:locale,...(isProject?{custom:true}:{}),...(prior?{previous:prior}:{})}}:{}),
-          ...(selectedResource?{resource:selectedResource,...(task?.key?{work:task.mode,lang:locale,...(sourcePaths.length?{laravel_files:sourcePaths}:{})}:{})}:{}),
+          ...(selectedResource?{resource:selectedResource,...(task?.key?{work:autoEdit?'website':task.mode,lang:locale,...(sourcePaths.length?{laravel_files:sourcePaths}:{})}:{})}:{}),
           ...(currentSite?{site:{connector:currentSite.id,resource:currentSite.resource}}:{})}),
       });
       const reader = response.body!.getReader();
@@ -530,8 +535,9 @@ export function App() {
             finished = true;
             setLastResource(selectedResource);
             if(value.work)setJob(value.work);
+            if(autoEdit&&selectedResource&&value.work)setResource(selectedResource);
             if(designing)setBuilder('');
-            if(value.build)setBuilds(old=>[...old.slice(-9),{...value.build,preferred:destination}]);
+            if(value.build)setBuilds(old=>[...old.slice(-9),{...value.build,preferred:destination||selectedResource||undefined}]);
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
             const reply=value.site_invalid?st.invalid:site&&!value.proposal?value.text+'\n\n'+st.noEdit:value.text;
             setMessages([...previous, {role: 'assistant', content: reply, sponsor}]);
@@ -546,6 +552,7 @@ export function App() {
       await refresh();
     } catch (failure) {
       fail(failure);
+      if(autoEdit && failure instanceof ApiError && failure.status===409)setError(labels[locale].unavailable);
       if(selectedResource && failure instanceof ApiError && [403,404,422,429,502].includes(failure.status)){
         setError(failure.status===403?rt.relog:rt.failed);
         catalog.refresh();
@@ -558,7 +565,7 @@ export function App() {
           const detail = await (await api('/api/conversations/' + id)).json();
           setPending(Boolean(detail.pending));
           setProposals(detail.site_changes??[]);setBuilds(detail.builds??[]);
-          if((currentSite||designing||selectedResource)&&!detail.pending&&!finished&&failure instanceof ApiError&&[403,404,422,429,502].includes(failure.status)){
+          if((currentSite||designing||selectedResource)&&!detail.pending&&!finished&&failure instanceof ApiError&&[403,404,409,422,429,502].includes(failure.status)){
             setText(message);
             setImage(sentImage);
           }
@@ -572,6 +579,7 @@ export function App() {
         setImage(sentImage);
       }
     } finally {
+      readSite(false);
       if (frame!==null) cancelAnimationFrame(frame);
       setBusy(false);
     }
@@ -776,6 +784,7 @@ export function App() {
                   </div>
                 </article>{adsPilot && adsConsent && !desktopAdsUnsupported && message.sponsor && !busy && <SponsorCard key={message.sponsor.receipt} ad={message.sponsor} locale={locale} csrf={csrf}/>}</Fragment>;
               })}
+              {readingSite&&busy&&<p role="status">{labels[locale].reading}</p>}
               {job&&!busy&&!pending&&<WorkPlan key={job.id} plan={job} locale={locale} csrf={csrf} close={()=>setJob(null)}/>}
               {lastResource&&!busy&&!pending&&!site&&<ResourceActions catalog={catalog} locale={locale} source={lastResource}
                 open={setResourceDialog} edit={entry=>setSiteDialog({entry})}/>}
@@ -805,7 +814,7 @@ export function App() {
                 <button type="button" disabled={busy} onClick={()=>{setBuilder('');setCustom(null);setSkipMatch(true);}} aria-label={bt.cancel}><X size={16}/></button></div>}
               {selectedResource&&<div className="site-chip resource-chip">
                 <button type="button" disabled={busy||pending} title={rt.manage} onClick={()=>setResourceDialog(selectedResource)}>
-                  <Cloud size={17}/><span><small>{task?.key?task.mode.toUpperCase():suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
+                  <Cloud size={17}/><span><small>{autoEdit?labels[locale].site:task?.key?task.mode.toUpperCase():suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
                 </button>
                 <button type="button" onClick={()=>{setResource('');setError('');setSkipMatch(true);}} disabled={busy} aria-label={rt.remove}><X size={16}/></button>
               </div>}

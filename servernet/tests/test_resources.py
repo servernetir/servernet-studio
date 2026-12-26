@@ -48,7 +48,13 @@ def panel(setup):
             payload = {"item": item | {"revision": state.get("revision", "test-revision")}}
         else:
             assert data["revision"] == "test-revision"
-            if op=="laravel_read" and data["change"]["action"]=="inspect":
+            if op=="laravel_read" and data["change"]["action"]=="discover":
+                payload=dict(accepted=True,engine=state.get("engine","static"),paths=["index.html","style.css"])
+            elif op=="laravel_read" and data["change"]["action"]=="inspect" and "index.html" in data["change"]["files"]:
+                paths=data["change"]["files"]
+                payload=dict(accepted=True,engine="static",files={p:state["doc"] if p=="index.html" else "body{}" for p in paths},
+                             versions={p:"f"*64 for p in paths})
+            elif op=="laravel_read" and data["change"]["action"]=="inspect":
                 paths=data["change"]["files"]
                 payload=dict(accepted=True,files={p:("<?php // old" if p=="routes/web.php" else None) for p in paths},
                              versions={p:"f"*64 for p in paths})
@@ -446,3 +452,29 @@ def test_archive_path_and_type_checks(name):
     with pytest.raises(HTTPException) as problem:
         plugin_upload(blob,"UPLOAD "+hashlib.sha256(blob).hexdigest())
     assert problem.value.status_code==422
+
+def test_website_discovery_with_review_and_undo(setup,panel):
+    _,browser,_,mode,_=setup
+    h,chat,_,log=panel
+    mode["text"]=json.dumps({"change":{"action":"revise","edits":[dict(file="index.html",find="Old",replace="New")]}})
+    body=chat|dict(message="تیتر سایتم را تغییر بده",resource=HOST["key"],work="website",lang="fa")
+    out=browser.post("/api/chat",json=body,headers=h)
+    proposal=json.loads(out.text.split("data: ")[1])["work"]
+    assert proposal["engine"]=="static"
+    assert proposal["change"]["files"]=={"index.html":"<h1>New</h1>"}
+    assert [i["change"]["action"] for i in log if "change" in i]==["discover","inspect"]
+    path="/api/work/"+proposal["id"]+"/confirm"
+    assert browser.post(path,headers=h).status_code==409
+    hdr=h|{"X-Studio-Confirmation":"REVIEWED"}
+    accepted=browser.post(path,headers=hdr).json()
+    assert browser.post(path,headers=hdr).status_code==409
+    assert browser.post("/api/work/"+accepted["undo"]+"/confirm",headers=hdr).json()["restored"]
+
+
+def test_unknown_site_engine_never_guesses_index(setup,panel):
+    _,browser,_,_,_=setup
+    h,chat,state,log=panel
+    state["engine"]="unknown"
+    out=browser.post("/api/chat",json=chat|dict(resource=HOST["key"],work="website"),headers=h)
+    assert out.status_code==409
+    assert log[-1]["change"]==dict(action="discover")

@@ -62,10 +62,30 @@ class Publications:
             raise HTTPException(404, "Draft unavailable.")
         return d["state"], self.unpack(d["payload"])
 
-    def context(self, row, body):
+    def resume(self, row, body, site, domain):
+        # A domain alone is insufficient. Bind the actual launcher to the owner's deployment.
+        page=None
+        if site["engine"]=="landing":
+            with self.store.connect() as db:
+                records=db.execute("""SELECT payload FROM laravel_drafts WHERE subject=? AND state='live'
+                    ORDER BY rowid DESC""",(row["subject"],))
+                for record in records:
+                    data=self.unpack(record["payload"])
+                    dest=data.get("destination",{})
+                    if (dest.get("operation")==site["release"] and dest.get("key")==body.resource
+                            and domain and data.get("target")==domain and "files" not in data["design"]):
+                        page=data["design"]
+                        break
+            if page is None:
+                raise HTTPException(409,"Cannot match this published version.")
+        body.build=Build(lang=body.lang or "en")
+        body.work=body.resource=None
+        return self.context(row,body,page)
+
+    def context(self, row, body, page=None):
         with self.store.connect() as db:
             previous = body.build.previous
-            page = self.load(db, row, previous, body.conversation_id)[1]["design"] if previous else None
+            page = self.load(db, row, previous, body.conversation_id)[1]["design"] if previous else page
             custom = body.build.custom or bool(page and 'files' in page)
             prompt = (project_code.PROMPT if custom else PROMPT) + json.dumps(dict(language=body.build.lang, previous=page, request=body.message),
                                          ensure_ascii=False)

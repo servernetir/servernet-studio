@@ -60,3 +60,9 @@ Free Chat بعد از پیکربندی کلید OpenRouter روی Gateway ظاه
 * The session's current resource revision and panel ownership checks remain authoritative. A Linux guest worker advertising protocol 2 enables additional fixed diagnostics and named systemd operations. Start, restart and reload require a service-specific confirmation and an active state check.
 * Existing Laravel projects support a reviewed patch of up to eight named files under application code, routes, Blade views, CSS and JavaScript. The browser asks before sharing source. The panel checks versions including missing paths and saves a private backup. A one-use undo checks the entire batch before restoring. This does not roll back database writes or compile frontend assets.
 * A customer plugin ZIP is selected only at confirmation. Studio verifies a browser-supplied digest, then the panel and target recheck the package. A single directory is required. The maximum is 4 MiB compressed, 24 MiB expanded and 1,500 entries. Only use trusted plugins. Installed plugins remain inactive. Do not send plugin bytes or hosting credentials to a model.
+
+### Conversational site edits
+
+A website request is scoped to one owned, enabled hosting service. Resolve its current engine on that account before consulting the selected model. The same chat request supports bounded source discovery for static HTML/CSS and existing Laravel sites, plus public WordPress page selection and versioned content edits. Matching Studio landings become a new private draft only when the owner, service, domain and active deployment match. Unknown launchers stop discovery.
+
+Review applies a fixed patch to the panel-provided versions. The model cannot select another account, read a missing path or call a tool directly. One-time confirmation and the existing 15-minute file undo remain in effect. Planning a change does not modify the site.
