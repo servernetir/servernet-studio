@@ -21,6 +21,10 @@ export function startBale(): boolean {
   // Downloads and sandboxed previews cannot attach a custom request header by themselves.
   const preview = /^\/api\/publications\/[a-f0-9]{32}\/preview$/;
   const watch = new MutationObserver(() => {
+    if (typeof document === 'undefined' || !document.body) {
+      watch.disconnect();
+      return;
+    }
     for (const frame of document.querySelectorAll<HTMLIFrameElement>('iframe[sandbox=""][src]')) {
       const url = new URL(frame.src, location.href);
       if (url.origin !== location.origin || !preview.test(url.pathname)) continue;
@@ -32,6 +36,7 @@ export function startBale(): boolean {
     }
   });
   watch.observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['src']});
+  window.addEventListener('pagehide', event => { if (!event.persisted) watch.disconnect(); });
   document.addEventListener('click', event => {
     const link = event.target instanceof Element ? event.target.closest('a') : null;
     if (!link) return;
