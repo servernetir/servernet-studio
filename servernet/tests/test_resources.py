@@ -317,7 +317,7 @@ def test_snapshot_scope_and_typed_review(setup,panel):
 def test_guest_site_and_plugin_confirm_once(setup,panel,kind,action):
     _,browser,_,mode,_=setup
     h,chat,state,log=panel
-    mode["text"]=json.dumps({"change":action})
+    mode["text"]=json.dumps(action)
     body=chat|dict(message="edit routes/web.php",resource=VPS["key"] if kind=="vps" else HOST["key"],work=kind)
     if kind=="laravel":
         body.update(laravel_file="routes/web.php")

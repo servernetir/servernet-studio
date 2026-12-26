@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 type Item={key:string;kind:string;website?:boolean;domain?:string;name:string};
 
+const vpsHint=(q:string)=>/\bvps\b|سرور(?!نت)|وردپرس روی سرور/.test(q);
 export function requestWork(text:string,items:Item[],selected:string){
  const q=text.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ')
   .replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
@@ -8,7 +9,7 @@ export function requestWork(text:string,items:Item[],selected:string){
  const attached=items.find(i=>i.key===selected);
  const file=laravelFile(text);
  const existing=!!file||(/لاراول|\blaravel\b/.test(q)&&/نصب شده|نصب شد|موجود|فعلی|قبلی|سایتم|پروژه ام|تغییر|اصلاح|ویرایش|آپدیت|به روز|فایل|توسعه بده|already|installed|existing|current|modify|update|edit|change|mevcut|düzenle/.test(q));
- const wp=/ورد ?پرس|wordpress|\bwp\b/.test(q);
+ const wp=/ورد ?پرس|wordpress|\bwp\b/.test(q)||/افزونه|plugin|eklenti/.test(q)&&/نصب|install|kur/.test(q)&&!vpsHint(q);
  const reverse=/\bptr\b|\brdns\b|معکوس|reverse dns/.test(q);
  const dns=!reverse&&/رکورد|دی ان اس|\bdns\b|\brecords?\b|kayıt/.test(q);
  const vps=reverse||/اسنپ شات|snapshot|سرور(?!نت)|مجازی|\bvps\b|sunucu/.test(q);
@@ -24,7 +25,7 @@ export function requestWork(text:string,items:Item[],selected:string){
  const words=q.split(/[^a-z0-9.-]/).map(s=>s.replace(/\.$/,''));
  const exact=possible.filter(i=>words.includes((i.domain||i.name).toLowerCase()));
  const mine=/سایتم|هاستم|من|خودم|سرورم|وردپرسم|دامنه م|دامنم|\bmy\b|sunucum|sitem/.test(q);
- if(!attached&&!id&&!exact.length&&!mine&&!operate&&!/کن|بساز|بده|ایجاد|ویرایش|\b(add|delete|list|update|create|edit|show|ekle|sil)\b/.test(q))return;
+ if(!attached&&!id&&!exact.length&&!mine&&!operate&&!file&&!/کن|بساز|بده|ایجاد|ویرایش|\b(add|delete|list|update|create|edit|show|install|ekle|sil)\b/.test(q))return;
  const unknown=words.some(w=>/^[a-z0-9.-]+\.[a-z]{2,}$/.test(w))&&!exact.length;
  if(!attached&&!id&&unknown&&mode!=='vps'&&!file)return {mode,key:'',kind:mode==='dns'?'dns':'hosting'};
  const matches=possible.filter(i=>(!selected||i.key===selected)&&(!id||i.key==='service-'+id)&&(!exact.length||exact.includes(i)));
