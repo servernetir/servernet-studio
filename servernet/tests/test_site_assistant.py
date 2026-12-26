@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import pytest
 from fastapi import HTTPException
-from servernet.hosted.site_assistant import resolve,select_paths,pick_post
+from servernet.hosted.site_assistant import resolve,select_paths,pick_post,related_sources
 from servernet.hosted.work import LARAVEL_PATH
 
 
@@ -51,3 +51,16 @@ def test_page_selection_and_permission():
     assert resolve(dict(action="edit",id=22,content="new"),snapshot)["id"]==22
     with pytest.raises(ValueError):
         resolve(dict(action="install",slug="example"),snapshot)
+
+
+def test_workshop_display_is_not_crowded_out_by_asset_boilerplate():
+    view="resources/views/sample.blade.php"
+    controller="app/Http/Controllers/Workshop.php"
+    routes="routes/web.php"
+    paths=[routes,controller,view,"app/Http/Controllers/Controller.php","resources/js/app.js",
+           "resources/css/app.css","resources/js/bootstrap.js"]
+    picked=select_paths("هزینه هر ساعت را در متن و فرمول محاسبه عوض کن",paths,"laravel",LARAVEL_PATH)
+    assert set(picked)=={view,controller,routes}
+    assert related_sources(paths,{routes:"Route::get('/',[Workshop::class,'show']);"})==[controller]
+    assert related_sources(paths,{controller:"return view('sample');"})==[view]
+    assert related_sources(paths,{controller:"return view('../../private');"})==[]

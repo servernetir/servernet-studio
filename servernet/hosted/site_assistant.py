@@ -56,8 +56,12 @@ def select_paths(message, paths, engine, laravel):
             points += 70
         if name in ("home","index","welcome","main","landing"):
             points += 30
-        if "layouts/" in p or name=="app":
+        if "layouts/" in p or name=="app" and (engine=="static" or p.endswith(".blade.php")):
             points += 23
+        if engine=="laravel" and p.startswith("resources/js/") and re.search(r"دکمه|رویداد|کلیک|اسکریپت|javascript|event|click",q):
+            points += 24
+        if engine=="laravel" and p=="app/Http/Controllers/Controller.php":
+            points -= 50
         if p.endswith(".css") and style:
             points += 38
         if p.startswith("app/") and logic:
@@ -69,13 +73,31 @@ def select_paths(message, paths, engine, laravel):
         return (-points,len(p),p)
     items = sorted(set(paths),key=score)
     # A missing file can only be created after it has an absence digest from this host.
-    chosen = items[:5]
+    chosen = items[:5] if engine=="static" else [p for p in items if score(p)[0]<0][:5] or items[:2]
     if topics and PAGE.search(q) and ADD_PAGE.search(q):
         slug = topics[0]
         dest = slug+".html" if engine=="static" else "resources/views/"+slug+".blade.php"
         if not any(slug in p.lower() and p.endswith((".html",".htm",".blade.php")) for p in items):
             chosen.append(dest)
     return chosen
+
+
+def related_sources(paths, files):
+    """Follow only literal references within the validated, bounded discovery result."""
+    linked=[]
+    known=set(paths)-set(files)
+    for code in files.values():
+        if not code:
+            continue
+        for name in re.findall(r"(?:\bview|@include|@extends|@component)\s*\(\s*['\x22]([a-zA-Z0-9_./-]+)['\x22]",code):
+            p="resources/views/"+name.replace(".","/")+".blade.php"
+            if p in known and p not in linked:
+                linked.append(p)
+        for controller in re.findall(r"\b([A-Za-z0-9_]+)::class\b",code):
+            matches=[p for p in known if p.startswith("app/Http/Controllers/") and p.endswith("/"+controller+".php")]
+            if len(matches)==1 and matches[0] not in linked:
+                linked.append(matches[0])
+    return linked[:min(3,8-len(files))]
 
 
 def pick_post(message, posts):
@@ -131,13 +153,26 @@ async def inspect_site(resources,row,body,revision,laravel):
     paths=select_paths(body.message,detected.get("paths"),engine,laravel)
     if not paths:
         raise HTTPException(409,"No editable files on this site.")
-    res=await read("inspect",files=paths)
-    files,versions=res.get("files"),res.get("versions")
-    if (res.get("engine")!=engine or not isinstance(files,dict) or not isinstance(versions,dict)
-            or set(files)!=set(paths) or set(versions)!=set(paths)
-            or any(v is not None and (not isinstance(v,str) or len(v.encode())>24000) for v in files.values())
-            or any(not isinstance(v,str) or not SAFE_HASH.fullmatch(v) for v in versions.values())):
-        raise HTTPException(409)
+    async def inspect(paths):
+        res=await read("inspect",files=paths)
+        files,versions=res.get("files"),res.get("versions")
+        if (res.get("engine")!=engine or not isinstance(files,dict) or not isinstance(versions,dict)
+                or set(files)!=set(paths) or set(versions)!=set(paths)
+                or any(v is not None and (not isinstance(v,str) or len(v.encode())>24000) for v in files.values())
+                or any(not isinstance(v,str) or not SAFE_HASH.fullmatch(v) for v in versions.values())):
+            raise HTTPException(409)
+        return files,versions
+    files,versions=await inspect(paths)
+    if engine=="laravel":
+        for _ in range(2):
+            linked=related_sources(detected["paths"],files)
+            if not linked:
+                break
+            paths=paths+linked
+            updated,checks=await inspect(paths)
+            if any(checks[p]!=v for p,v in versions.items()):
+                raise HTTPException(409)
+            files,versions=updated,checks
     return dict(engine=engine,files=files,versions=versions)
 
 
