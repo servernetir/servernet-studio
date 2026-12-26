@@ -801,7 +801,7 @@ export function App() {
                   <Globe size={16}/><span><bdi>{currentSite.name}</bdi> · <bdi dir="ltr">{currentSite.target} / {currentSite.resource}</bdi>
                   {currentSite.title!==currentSite.resource&&<> · <bdi>{currentSite.title}</bdi></>}</span>
                 </button>
-                <button type="button" onClick={()=>{setSite(null);setSkipMatch(true);setError('');}} disabled={busy} aria-label={st.detach}><X size={16}/></button>
+                <button type="button" onClick={()=>{setSite(null);setSkipMatch(!site);setError('');}} disabled={busy} aria-label={st.detach}><X size={16}/></button>
               </div>}
               <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={site?st.prompt:designing?bt.tip:t.placeholder} aria-label={t.placeholder}
                 maxLength={8000} rows={2} disabled={busy || pending || !model} onKeyDown={event => {

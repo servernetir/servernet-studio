@@ -16,6 +16,7 @@ test('domain and id',()=>{
 });
 test('existing website',()=>{
  assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a],'',[])?.file,'index.html');
+ assert.equal(websiteRoute('اینجای سایتمو میخوام اینجوری کنم',[a],'',[])?.file,'index.html');
  assert.equal(websiteRoute('edit my style.css',[a],'',[])?.file,'style.css');
  assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a,b],'',[]),undefined);
  assert.equal(websiteRoute('رنگ سایتم رو تغییر بده',[a,b],'',[live])?.previous,'v1');
