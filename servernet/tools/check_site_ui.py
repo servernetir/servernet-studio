@@ -203,4 +203,6 @@ if __name__ == "__main__":
         for locale, kind in zip(("fa", "en", "tr"), ("wordpress", "webdisk", "sftp")):
             for width in (360, 1366):
                 exercise(browser, locale, width, kind)
+        from check_site_memory import exercise_site_memory
+        exercise_site_memory(browser)
         browser.close()
