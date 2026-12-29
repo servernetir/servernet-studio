@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client';
 import {startBale} from './bale';
 import {ArrowUp, ArrowUpRight, ChartNoAxesColumnIncreasing, Code2, FolderOpen, Lightbulb, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, Sun, Wallet} from 'lucide-react';
 import {copy, workspaceCopy, type Locale} from './copy';
-import {priceText, readModels, supportsStudio, type Model} from './catalog';
+import {defaultChatModel, priceText, readModels, supportsStudio, type Model} from './catalog';
 import {ConversationLibrary, ModelCatalog, WorkspaceSidebar, localizedUrl, viewFromHash, type Account, type Chat, type View} from './workspace';
 import {ImageAttachment, ImageAttachmentPreview, MediaComposer, MediaResult, Thinking, normalizeImage, type MediaJob, type Parameters} from './inference';
 import {inferenceCopy} from './inference-copy';
@@ -270,7 +270,7 @@ export function App() {
         setSigned(true);
         setAccount(wallet);
         setModels(activeModels);
-        setModel(activeModels.find(entry => entry.category === 'chat')?.id ?? '');
+        setModel(defaultChatModel(activeModels));
         setChats(history);
         // A chat handoff is editable text, never an instruction to execute or bill.
         if (location.hash === '#bale') {
@@ -321,7 +321,7 @@ export function App() {
 
   function useConnectionResult(result: string) {
     if (busy || pending) return;
-    if (currentModel?.category !== 'chat') setModel(selectableModels.find(entry => entry.category === 'chat')?.id ?? '');
+    if (currentModel?.category !== 'chat') setModel(defaultChatModel(selectableModels));
     setText(draft => [draft, result].filter(Boolean).join('\n\n').slice(0, 8000));
     navigate('chat');
   }
@@ -346,7 +346,7 @@ export function App() {
     setSite(selected);
     setResource('');
     setError('');
-    if(currentModel?.category!=='chat')setModel(selectableModels.find(entry=>entry.category==='chat')?.id??'');
+    if(currentModel?.category!=='chat')setModel(defaultChatModel(selectableModels));
     navigate('chat');
     requestAnimationFrame(()=>input.current?.focus());
   }
@@ -360,7 +360,7 @@ export function App() {
     setResource(key);
     setSkipMatch(false);
     setError('');
-    if(currentModel?.category!=='chat')setModel(selectableModels.find(entry=>entry.category==='chat')?.id??'');
+    if(currentModel?.category!=='chat')setModel(defaultChatModel(selectableModels));
     navigate('chat');
     requestAnimationFrame(()=>input.current?.focus());
   }
@@ -449,6 +449,7 @@ export function App() {
     clearSite();
     ++requestVersion.current;
     setActive('');
+    setModel(defaultChatModel(selectableModels));
     setChatProjectId(projectId);
     setMessages([]);
     setPending(false);
