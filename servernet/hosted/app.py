@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Literal
 from servernet.hosted.bale import install_bale
 from servernet.hosted.work import install_work
+from servernet.hosted.site_memory import install_site_memory
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -37,7 +38,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from servernet.hosted.ads import install_ads
 from servernet.hosted.config import runtime_environment
@@ -135,6 +136,10 @@ class Store:
                     PRIMARY KEY(subject,id));
                 CREATE INDEX IF NOT EXISTS conversations_owner ON conversations(subject, created);
                 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation,id);
+                CREATE TABLE IF NOT EXISTS studio_site_threads(
+                    conversation TEXT PRIMARY KEY, subject TEXT NOT NULL, target TEXT NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS forget_site_thread AFTER DELETE ON conversations
+                    BEGIN DELETE FROM studio_site_threads WHERE conversation=old.id; END;
             """)
         os.chmod(self.path, 0o600)
         self.projects = ProjectStore(self)
@@ -306,6 +311,14 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             if remember:
                 remember(db)
+            target = getattr(body, "_site_reference", None)
+            if target:
+                project = self.projects.conversation_project(db, subject, body.conversation_id)
+                turns = (self.projects.owned(db, subject, project)["history_turns"]
+                         if project else self.projects.preference(db, subject))
+                if turns:
+                    db.execute("""INSERT OR REPLACE INTO studio_site_threads VALUES(?,?,?)""",
+                               (body.conversation_id, subject, self.encrypt(json.dumps(target))))
             updated = db.execute(
                 "UPDATE calls SET state='done',reply=? WHERE subject=? AND id=? AND state='sending'",
                 (json.dumps(result), subject, body.request_id),
@@ -362,7 +375,9 @@ class BodyLimit:
 
 
 class ChatRequest(BaseModel):
-    work: Literal["vps", "wordpress", "dns","laravel","website"] | None = None
+    work: Literal["vps", "wordpress", "dns","laravel","website","inspect"] | None = None
+    site_domain: str | None = Field(default=None, min_length=1, max_length=253)
+    _site_reference: dict | None = PrivateAttr(default=None)
     laravel_files: list[str] | None = Field(default=None,max_length=8)
     laravel_file: str | None = Field(default=None,max_length=160)
     lang: Literal["fa","en","tr"] | None = None
@@ -489,7 +504,9 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
     install_media(app, settings, store, media, client, authenticated, headers)
     vault = install_connectors(app, store, authenticated)
     resources = install_resources(app, settings, store, client, authenticated, headers)
+    memory = install_site_memory(app, resources, authenticated)
     work = install_work(app, resources, authenticated)
+    work.memory = memory
     publications = install_publications(app, store, resources, authenticated)
     sites = install_sites(app, store, vault, authenticated, resources)
     install_gmail(app, settings, store, vault, client, authenticated)
@@ -747,6 +764,15 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         row = authenticated(request)
         detail = store.conversation(row["subject"], identifier)
         detail["messages"] = media.messages(row["subject"], identifier)
+        with store.connect() as db:
+            project = detail["project_id"]
+            turns = (store.projects.owned(db, row["subject"], project)["history_turns"]
+                     if project else store.projects.preference(db, row["subject"]))
+            target = db.execute("SELECT target FROM studio_site_threads WHERE subject=? AND conversation=?",
+                                (row["subject"], identifier)).fetchone()
+            if turns and target:
+                # A reminder for the selector only. Sending always requires a fresh panel check.
+                detail["site_ref"] = json.loads(store.decrypt(target["target"]))
         builds = publications.recent(row, identifier)
         if builds:
             detail["builds"] = builds
@@ -789,12 +815,16 @@ def create_app(settings: Settings, upstream: httpx.AsyncClient | None = None):
         messages, sources, replay = store.prepare_call(row["subject"], body)
         if replay is not None:
             return StreamingResponse(iter([event("done", replay)]), media_type = "text/event-stream")
-        site_request = body.work=="website" or body.build is not None
+        site_request = body.work in ("website","inspect") or body.build is not None
         review = None
         if body.site or body.resource or body.build:
             try:
                 if body.build:
-                    review, messages, sources = publications.context(row, body)
+                    note = ""
+                    if body.build.host:
+                        host, revision = await resources.detail(row, body.build.host)
+                        note = work.bind_site(row, body, host, revision)
+                    review, messages, sources = publications.context(row, body, note=note)
                 elif body.work:
                     review, messages, sources = await work.context(row, body, publications)
                 elif body.site:

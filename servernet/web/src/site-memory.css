@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.sn-site-bar {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  margin:2px 0 6px;
+  font-size:12px;
+  color:var(--muted);
+  container-type:inline-size;
+}
+.sn-site-picker, .sn-site-bar button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:34px;
+  border-radius:11px;
+  padding:5px 10px;
+  color:var(--accent);
+  background:transparent;
+}
+.sn-site-picker {
+  position:relative;
+  min-width:0;
+  border:1px solid var(--line);
+  background:var(--glass);
+  color:var(--ink);
+  font-weight:500;
+}
+.sn-site-picker bdi, .sn-site-link {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn-site-link {flex:none}
+.sn-site-dot {
+  height:7px;
+  width:7px;
+  border-radius:50%;
+  background:#16b588;
+  box-shadow:0 0 0 3px #23b18322;
+  flex:none;
+}
+.sn-site-picker svg {color:var(--muted);flex:none}
+.sn-site-picker:focus-within {outline:2px solid var(--focus);outline-offset:2px}
+.sn-site-select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;color:var(--ink);background:var(--surface)}
+.sn-site-select:disabled {cursor:default}
+.sn-site-bar .sn-site-memory,.sn-site-bar .sn-site-retry {flex:none;margin-inline-start:auto;white-space:nowrap}
+.sn-site-picker:hover, .sn-site-bar button:enabled:hover {background:var(--hover)}
+.sn-site-dialog {
+  width:min(440px,calc(100% - 24px));
+  max-height:calc(100dvh - 26px);
+  overscroll-behavior:contain;
+  color:var(--ink);
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:20px;
+  padding:clamp(16px,4vw,25px);
+  box-shadow:var(--shadow);
+  font-size:13px;
+  line-height:1.75;
+  overflow-wrap:anywhere;
+}
+.sn-site-dialog::backdrop {background:#030b1a96;backdrop-filter:blur(6px)}
+.sn-site-dialog header, .sn-site-dialog footer, .sn-site-dialog label span {display:flex;align-items:center;gap:11px}
+.sn-site-emblem {display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:13px;background:var(--selected);color:var(--accent)}
+.sn-site-dialog h2 {font-size:16px}
+.sn-site-dialog p, .sn-site-dialog small {font-size:12px;color:var(--muted);font-weight:400}
+.sn-site-dialog header button, .sn-site-dialog small {margin-inline-start:auto}
+.sn-site-dialog header button {padding:8px;flex:none}
+.sn-site-dialog label {display:grid;gap:6px;margin-block:17px 7px;font-weight:600}
+.sn-site-dialog select, .sn-site-dialog textarea.sn-site-note {
+  width:100%;
+  min-width:0;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--background);
+  color:var(--ink);
+  font:inherit;
+  font-weight:400;
+  box-sizing:border-box;
+}
+.sn-site-dialog textarea.sn-site-note {resize:vertical;min-height:84px;max-height:28dvh}
+.sn-site-dialog textarea::placeholder {color:var(--muted)}
+.sn-site-dialog footer {margin-top:19px;flex-wrap:wrap;justify-content:flex-end}
+.sn-site-dialog footer button {min-height:41px;padding-inline:12px}
+.sn-site-dialog .sn-site-save {background:var(--button);color:white}
+.sn-site-dialog .sn-site-save:enabled:hover {background:var(--button-hover)}
+.sn-site-dialog .sn-site-clear {margin-inline-end:auto;color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.sn-site-dialog [role=alert], .sn-site-dialog .sn-site-replace {
+  margin-top:8px;
+  color:var(--ink);
+  padding-inline-start:10px;
+  border-inline-start:3px solid #e29b5d;
+}
+@container(max-width:520px) {
+  .sn-site-link {display:none}
+  .sn-site-picker, .sn-site-bar .sn-site-memory, .sn-site-bar .sn-site-retry {min-height:37px;padding-inline:8px;font-size:12px}
+}
+@media(max-width:480px) {
+  .sn-site-dialog select, .sn-site-dialog textarea.sn-site-note {font-size:16px}
+  .sn-site-dialog footer {gap:6px}
+  .sn-site-dialog footer button {font-size:12px;padding-inline:9px}
+}
+.sn-site-prompt {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:.81rem;padding:9px 12px;line-height:1.75;color:var(--ink);border-radius:13px;background:var(--selected);margin:4px 0 8px}
+.sn-site-prompt span {flex:1 1 190px}
+.sn-site-prompt button,.sn-site-prompt a {font:inherit;background:transparent;color:var(--accent);padding:4px}
+.sn-site-prompt button:hover {text-decoration:underline}
+.sn-site-read {display:block;color:var(--muted);font-size:.77rem;line-height:1.65}
