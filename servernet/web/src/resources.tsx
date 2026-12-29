@@ -19,7 +19,7 @@ type Copy = typeof resourceCopy.en;
 const numberOf=(i:Resource)=>i.key.split('-')[1];
 const state=(s:string|undefined,t:Copy)=>s==='off'?t.stopped:s&&['active','suspended','expired','pending','running','stopped','unknown','hourly','monthly','yearly'].includes(s)?t[s as keyof Copy]:s?.replaceAll('_',' ')||t.unknown;
 const label=(i:Resource)=>i.domain||i.name;
-export const managedSites=(items:Resource[]):Site[]=>items.filter(i=>i.kind==='hosting'&&i.website&&i.domain)
+export const managedSites=(items:Resource[]):Site[]=>items.filter(i=>i.kind==='hosting'&&i.status==='active'&&i.website===true&&i.domain)
   .map(i=>({id:i.key,name:i.name,target:i.domain!,kind:'webdisk'}));
 export function resourceName(key:string,items:Resource[],locale:Locale){
   const t=resourceCopy[locale], item=items.find(i=>i.key===key);

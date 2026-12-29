@@ -2,8 +2,8 @@
 import type {Locale} from './copy';
 
 const en = {
-  title:'Website hosting', add:'Connect a website', site:'Website', choose:'Use in chat', type:'Connection type',
-  detail:'Save access once, then ask any chat model to revise a page or adjust styles. You review each change before it goes live.',
+  title:'External sites', add:'Connect external site', site:'Website', choose:'Use in chat', type:'Connection type',
+  detail:'Your eligible ServerNet sites work directly in chat. Only use this form for hosting elsewhere.',
   wordpress:'WordPress', webdisk:'cPanel Web Disk', sftp:'SFTP',
   wpHelp:'Use an editor account. In WordPress, generate a separate application password under Users → Profile. Enter the final HTTPS domain, including the installation folder if needed.',
   diskHelp:'Create a dedicated Web Disk account in cPanel with read/write access to the site folder. Enter the server hostname with a valid certificate on port 2078.',
@@ -27,8 +27,8 @@ const en = {
 };
 
 export const siteCopy:Record<Locale, typeof en> = {en, fa:{
-  title:'اتصال هاست و سایت', add:'اتصال سایت', site:'سایت', choose:'استفاده در چت', type:'روش اتصال',
-  detail:'یک‌بار هاست را وصل کنید. با هر مدل گفت‌وگو، متن صفحه یا ظاهر سایت را تغییر دهید و قبل از انتشار نتیجه را ببینید.',
+  title:'سایت‌های خارج از سرورنت', add:'اتصال سایت خارجی', site:'سایت', choose:'استفاده در چت', type:'روش اتصال',
+  detail:'برای مدیریت سایت‌های سازگار سرورنت، در چت درخواستتان را بنویسید. این فرم برای سایت‌های میزبانی‌شده در سرویس‌های دیگر است.',
   wordpress:'وردپرس', webdisk:'Web Disk سی‌پنل', sftp:'SFTP',
   wpHelp:'در وردپرس از «کاربران ← شناسنامه» برای حساب ویرایشگر یک رمز برنامه بسازید. دامنهٔ نهایی HTTPS و در صورت نیاز پوشهٔ نصب را وارد کنید.',
   diskHelp:'در Web Disk سی‌پنل حسابی با دسترسی خواندن و نوشتن فقط در پوشهٔ سایت بسازید. نام سرور با گواهی معتبر روی پورت ۲۰۷۸ را وارد کنید.',
@@ -50,8 +50,8 @@ export const siteCopy:Record<Locale, typeof en> = {en, fa:{
   error:'خواندن صفحه ممکن نشد. دسترسی، اندازه و نوع محتوای انتخابی را بررسی کنید.', limit:'برای استفادهٔ دوباره از اتصال کمی صبر کنید.',
   noEdit:'تغییری اعمال نشد.', active:'متصل به این چت', changed:'تغییرات سایت',
 }, tr:{
-  title:'Web sitesi ve hosting', add:'Site bağla', site:'Site', choose:'Sohbette kullan', type:'Bağlantı türü',
-  detail:'Bir kez bağlanın. Herhangi bir sohbet modeliyle sayfa metnini veya stilleri düzenleyin. Değişiklikleri yayımlamadan önce inceleyin.',
+  title:'Harici siteler', add:'Harici site bağla', site:'Site', choose:'Sohbette kullan', type:'Bağlantı türü',
+  detail:'Uygun ServerNet sitelerinizi doğrudan sohbetten yönetin. Bu form başka yerde barındırılan siteler içindir.',
   wordpress:'WordPress', webdisk:'cPanel Web Disk', sftp:'SFTP',
   wpHelp:'Bir editör hesabı kullanın. WordPress’te Kullanıcılar → Profil bölümünden ayrı bir uygulama parolası oluşturun. HTTPS alan adını ve gerekirse kurulum klasörünü girin.',
   diskHelp:'cPanel’de yalnızca site klasörüne okuma ve yazma izni olan bir Web Disk hesabı açın. 2078 bağlantı noktasında geçerli sertifikaya sahip sunucu adını girin.',

@@ -65,7 +65,7 @@ def exercise(browser, lang, width, kind):
         if path == "/api/chat":
             body = req.post_data_json
             if "build" in body:
-                assert body["build"] == {"lang":lang} and "site" not in body and "resource" not in body
+                assert body["build"] == {"lang":lang, "host":managed["key"]} and body["site_domain"] == managed["domain"] and "site" not in body and "resource" not in body
                 return route.fulfill(content_type="text/event-stream",
                                      body="event: done\ndata: "+json.dumps(dict(text="Laravel",build=draft))+"\n\n")
             if "resource" in body:
@@ -83,6 +83,7 @@ def exercise(browser, lang, width, kind):
             prefix+"publish": draft | dict(state="live",target="shop.example"),
             prefix+"undo": draft | dict(state="restored",target="shop.example"),
             prefix+"inbox": dict(pin=PASSWORD),
+            "/api/site-memory": {"key":None, "domain":None, "note":""},
             "/api/resources": {"items": [vps, managed, dict(key="domain-42", name="shop.example", kind="domain", status="active")]},
             "/api/resources/service-41": vps, "/api/resources/service-32": managed,
             "/api/resources/service-41/prepare/reboot": {"approval": CID, "action": "reboot", "item": vps},
@@ -202,4 +203,6 @@ if __name__ == "__main__":
         for locale, kind in zip(("fa", "en", "tr"), ("wordpress", "webdisk", "sftp")):
             for width in (360, 1366):
                 exercise(browser, locale, width, kind)
+        from check_site_memory import exercise_site_memory
+        exercise_site_memory(browser)
         browser.close()

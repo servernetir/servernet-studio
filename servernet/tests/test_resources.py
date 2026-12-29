@@ -493,3 +493,52 @@ def test_cutoff_cannot_create_review_even_if_prefix_is_valid(setup,panel,reason)
     before=len(calls)
     assert browser.post("/api/chat",json=body,headers=h).status_code==200
     assert len(calls)==before
+
+
+def test_inspection_is_read_only_scoped_and_followups_keep_target(setup,panel):
+    app,browser,calls,mode,_=setup
+    h,chat,state,log=panel
+    note='Blue headings. Prefer short sentences.'
+    pin=dict(key=HOST["key"],domain=HOST["domain"],note=note)
+    assert browser.post("/api/site-memory",headers=h,json=pin).json()==pin
+    mode['text']=json.dumps({"change":{"action":"revise","edits":[dict(file="index.html",find="Old",replace="New")]}})
+    body=chat|dict(message="سایتم رو بررسی کن",work="inspect",resource=HOST["key"],site_domain=HOST["domain"])
+    out=browser.post("/api/chat",json=body,headers=h)
+    assert out.status_code==200 and '"work":' not in out.text
+    final=json.loads(calls[-1].content)["messages"][-1]["content"]
+    assert note in final and "Old" in final and "read-only" in final
+    assert [i['change']['action'] for i in log if 'change' in i]==['discover','inspect']
+    assert state['doc']=='<h1>Old</h1>'
+    with app.state.store.connect() as db:
+        assert not db.execute("SELECT id FROM work_plans").fetchall()
+    detail=browser.get('/api/conversations/'+body['conversation_id']).json()
+    assert detail["site_ref"]==dict(key=HOST["key"],domain=HOST["domain"])
+    assert note not in json.dumps(detail)
+    before=len(calls)
+    assert browser.post('/api/chat',json=body,headers=h).status_code==200
+    assert len(calls)==before
+    unrelated=browser.post('/api/conversations',headers=h).json()['id']
+    assert browser.post('/api/chat',headers=h,json=chat|dict(conversation_id=unrelated,request_id='b'*32)).status_code==200
+    assert note not in calls[-1].content.decode() and HOST['domain'] not in calls[-1].content.decode()
+
+
+@pytest.mark.parametrize('work', ['inspect','website','build'])
+def test_domain_switch_stops_before_sharing_or_billing(setup,panel,work):
+    _,browser,calls,_,_=setup
+    h,chat,state,log=panel
+    target=dict(build=dict(host=HOST['key'],lang='en')) if work=='build' else dict(resource=HOST["key"],work=work)
+    out=browser.post('/api/chat',headers=h,json=chat|target|dict(site_domain='unknown.example'))
+    assert out.status_code==409 and [i['op'] for i in log]==['detail']
+    assert not any(c.url.path.endswith('/chat/completions') for c in calls)
+
+
+def test_pinned_design_brief_used_for_build_without_publishing(setup,panel):
+    _,browser,calls,mode,_=setup
+    h,chat,state,log=panel
+    pin=dict(key=HOST["key"],domain=HOST["domain"],note="Soft blue palette")
+    assert browser.post('/api/site-memory',json=pin,headers=h).status_code==200
+    mode['text']=json.dumps(DESIGN)
+    body=chat|dict(build=dict(lang="en",host=HOST["key"]),site_domain=HOST["domain"])
+    assert browser.post('/api/chat',headers=h,json=body).status_code==200
+    assert pin["note"] in json.loads(calls[-1].content)["messages"][-1]["content"]
+    assert all(i['op']=='detail' for i in log)

@@ -14,9 +14,11 @@ import {ConnectedServices} from './connectors';
 import {Cloud, Globe, X} from 'lucide-react';
 import {ResourceActions,ResourceDialog,ResourceList,managedSites,matchResource,resourceName,useResources} from './resources';
 import {PanelsTopLeft} from 'lucide-react';
-import {laravelFiles,requestWork,wantsProject} from './work-route';
+import {laravelFiles,wantsProject} from './work-route';
+import {SiteMemory,useSiteMemory} from './site-memory';
+import {siteChat} from './site-chat-copy';
 import {WorkPlan,labels,type Plan} from './work';
-import {websiteRoute} from './website-route';
+import {resolveSite} from './site-route';
 import {Publication,publishing,type Draft} from './publications';
 import {resourceCopy} from './resource-copy';
 import {SiteChooser, WebsiteReview, type Attachment, type Site, type Proposal} from './sites';
@@ -106,20 +108,25 @@ export function App() {
   const [job,setJob]=useState<Plan|null>(null);
   const [custom,setCustom]=useState<boolean|null>(null);
   const hosts=managedSites(catalog.items);
-  const match=site||builder||skipMatch?undefined:requestWork(text,catalog.items,resource);
-  const draftRoute=match?.mode==='website'?websiteRoute(text,hosts,resource,builds):undefined;
-  const task=draftRoute?.previous&&builds.some(d=>d.id===draftRoute.previous&&d.state==='draft')?undefined:match;
+  const memory=useSiteMemory(signed,csrf,chatProjectId,hosts.length>0);
+  const [focusSite,focusOn]=useState<{key:string;domain:string}|null>(null);
+  const sx=siteChat[locale];
+  const decision=resolveSite(site||skipMatch?'':text,catalog.items,hosts,builds,resource,
+    focusSite,memory.pin,catalog.state,memory.state==='loading',builder);
+  const {task,route,block}=decision;
   const sourcePaths=task?.mode==='laravel'?laravelFiles(text):[];
   const autoEdit=task?.mode==='website'||task?.mode==='laravel'&&!sourcePaths.length;
+  const inspecting=task?.mode==='inspect';
   const [readingSite,readSite]=useState(false);
-  const route=task||site||builder||skipMatch||resource&&!hosts.some(h=>h.id===resource)?undefined:websiteRoute(text,hosts,resource,builds);
   const autoHost=hosts.find(h=>h.id===route?.host);
   const currentSite=site||(autoHost&&route?.file?{...autoHost,title:route.file,resource:route.file}:null);
   const prior=builder==='new'?'':builder||route?.previous;
   const designing=!currentSite&&(!!builder||!!route);
-  const selectedResource=currentSite||designing?'':task?.key||resource||suggested;
+  const selectedResource=currentSite||designing||skipMatch||block?'':task?.key||resource||decision.account||(decision.skip?'':suggested);
   const isProject=!!builds.find(d=>d.id===prior)?.files||(custom??wantsProject(text));
-  const destination=builder?hosts.find(h=>h.target===builds.find(d=>d.id===builder)?.target)?.id||resource||undefined:route?.preferred;
+  const destination=builder?hosts.find(h=>h.target===builds.find(d=>d.id===builder)?.target)?.id||decision.current||undefined:route?.preferred;
+  const requestHost=hosts.find(h=>h.id===(designing?destination:task?.key));
+  const managedWelcome=!site && hosts.length>0 && !chatProjectId && models.find(m=>m.id===model)?.category==='chat';
   const bt=publishing[locale];
   const [image, setImage] = useState<string|null>(null);
   const [busy, setBusy] = useState(false);
@@ -326,7 +333,16 @@ export function App() {
     navigate('chat');
   }
 
+  function chooseHost(key:string) {
+    const host=hosts.find(h=>h.id===key);
+    if(!host||busy||pending)return;
+    focusOn({key,domain:host.target});
+    setResource('');setSkipMatch(false);setError('');setLastResource('');
+    requestAnimationFrame(()=>input.current?.focus());
+  }
+
   function clearSite() {
+    focusOn(null);
     setJob(null);setCustom(null);setBuilds([]);
     setBuilder('');
     setLastResource('');
@@ -344,6 +360,7 @@ export function App() {
     setSiteDialog(null);
     setBuilder('');
     setSite(selected);
+    focusOn(null);
     setResource('');
     setError('');
     if(currentModel?.category!=='chat')setModel(defaultChatModel(selectableModels));
@@ -358,6 +375,7 @@ export function App() {
     setSite(null);
     setBuilder('');
     setResource(key);
+    focusOn(null);
     setSkipMatch(false);
     setError('');
     if(currentModel?.category!=='chat')setModel(defaultChatModel(selectableModels));
@@ -428,6 +446,7 @@ export function App() {
       if (version !== requestVersion.current) return;
       setActive(chat.id);
       clearSite();
+      if(detail.site_ref)focusOn(detail.site_ref);
       setProposals(detail.site_changes??[]);setBuilds(detail.builds??[]);
       const ownerProject = detail.project_id ?? chat.project_id ?? null;
       if (chatProjectId !== ownerProject) {
@@ -490,9 +509,10 @@ export function App() {
     if (busy || pending || !model || !text.trim() || (image && !currentModel?.vision)) return;
     ++requestVersion.current;
     const sponsorVersion = adsConsentVersion.current;
+    if(block)return;
     if(task&&!task.key){setResourceDialog('');return;}
     if(sourcePaths.length&&!window.confirm(labels[locale].share+'\n'+sourcePaths.join('\n')+' · '+selectedResource))return;
-    readSite(autoEdit);
+    readSite(autoEdit||inspecting);
     setJob(null);setCustom(null);
     const message = text.trim();
     setLastResource('');
@@ -520,7 +540,8 @@ export function App() {
       const response = await api('/api/chat', {
         method: 'POST',
         body: JSON.stringify({conversation_id: id, request_id: requestId, model, message, ...(sentImage ? {image:sentImage}:{}),
-          ...(designing?{build:{lang:locale,...(isProject?{custom:true}:{}),...(prior?{previous:prior}:{})}}:{}),
+          ...(requestHost?{site_domain:requestHost.target}:{}),
+          ...(designing?{build:{lang:locale,...(requestHost?{host:requestHost.id}:{}),...(isProject?{custom:true}:{}),...(prior?{previous:prior}:{})}}:{}),
           ...(selectedResource?{resource:selectedResource,...(task?.key?{work:autoEdit?'website':task.mode,lang:locale,...(sourcePaths.length?{laravel_files:sourcePaths}:{})}:{})}:{}),
           ...(currentSite?{site:{connector:currentSite.id,resource:currentSite.resource}}:{})}),
       });
@@ -549,7 +570,7 @@ export function App() {
             finished = true;
             setLastResource(selectedResource);
             if(value.work)setJob(value.work);
-            if(autoEdit&&selectedResource&&value.work)setResource(selectedResource);
+            if(requestHost)focusOn({key:requestHost.id,domain:requestHost.target});
             if(designing)setBuilder('');
             if(value.build)setBuilds(old=>[...old.slice(-9),{...value.build,preferred:destination||selectedResource||undefined}]);
             const sponsor = !desktopAdsUnsupported && sponsorVersion === adsConsentVersion.current ? value.sponsor_card : undefined;
@@ -566,7 +587,9 @@ export function App() {
       await refresh();
     } catch (failure) {
       fail(failure);
-      if(autoEdit && failure instanceof ApiError && failure.status===409)setError(labels[locale].unavailable);
+      if((requestHost||autoEdit||inspecting) && failure instanceof ApiError && failure.status===409){
+        setError(labels[locale].unavailable);catalog.refresh();memory.refresh();
+      }
       if(selectedResource && failure instanceof ApiError && [403,404,422,429,502].includes(failure.status)){
         setError(failure.status===403?rt.relog:rt.failed);
         catalog.refresh();
@@ -773,14 +796,14 @@ export function App() {
           }}>
             {messages.length === 0 ? <div className="welcome">
               <span className="welcome-icon">{chatProject ? <FolderOpen size={28} aria-hidden="true"/> : <img src="/servernet.svg" alt=""/>}</span>
-              <h1 dir="auto">{site?.name ?? chatProject?.name ?? t.title}</h1>
-              <p>{site?st.prompt:chatProject ? p.projectEmpty : t.subtitle}</p>
+              <h1 dir="auto">{site?.name ?? chatProject?.name ?? (managedWelcome?sx.title:t.title)}</h1>
+              <p>{site?st.prompt:chatProject ? p.projectEmpty : managedWelcome?sx.subtitle:t.subtitle}</p>
               {site?<button type="button" className="secondary-button site-example" disabled={!model} onClick={()=>{
                 setText(site.resource.endsWith('.css')?st.style:st.example);input.current?.focus();
               }}><Lightbulb size={17}/>{site.resource.endsWith('.css')?st.style:st.example}</button>:<div className="suggestions">
                 {[MessageSquare, Code2, Lightbulb].map((Icon, index) => <button type="button" key={index}
-                  onClick={() => { setText(t.prompts[index]); input.current?.focus(); }} disabled={!model}>
-                  <Icon size={18}/><span>{t.ideas[index]}</span><ArrowUpRight size={15}/>
+                  onClick={() => { setText((managedWelcome?sx:t).prompts[index]); input.current?.focus(); }} disabled={!model}>
+                  <Icon size={18}/><span>{(managedWelcome?sx:t).ideas[index]}</span><ArrowUpRight size={15}/>
                 </button>)}
               </div>}
               {!site&&adsPilot&&!desktopAdsUnsupported&&!chatProjectId&&!active&&<Offers locale={locale} csrf={csrf} enabled={adsConsent} onPreference={applyAdsConsent}/>}
@@ -817,13 +840,23 @@ export function App() {
             {!model && <div className="notice">{t.noModels}</div>}
             {(!chatProjectId || chatProject) && <ChatContext locale={locale} project={chatProject} historyTurns={historyTurns} working={busy}
               open={() => navigate('projects', chatProjectId)} edit={() => setDialog(chatProject ? {kind: 'project', project: chatProject} : {kind: 'history'})}/>}
+            {!site&&currentModel?.category==='chat'&&hosts.length>0&&
+              <SiteMemory locale={locale} memory={memory} hosts={hosts} current={decision.current} choose={chooseHost}
+                project={!!chatProjectId} disabled={busy||pending}/>}
+            {block && currentModel?.category==='chat' && <div role="status" className="sn-site-prompt">
+              <span>{catalog.state==='login'?rt.relog:sx[block]}</span>
+              {catalog.state==='login'?<a href={'/auth/start?method=account&lang='+locale}>{rt.relog}</a>:
+                (block==='unavailable'||block==='missing'||block==='changed')&&<button type="button" onClick={()=>{catalog.refresh();memory.refresh();focusOn(null);}}>{rt.retry}</button>}
+              <button className="sn-site-plain" type="button" onClick={()=>{setSkipMatch(true);setResource('');setBuilder('');input.current?.focus();}}>{sx.plain}</button>
+            </div>}
             {currentModel&&currentModel.category!=='chat' ?
               <MediaComposer key={currentModel.id} model={currentModel} locale={locale} text={text} setText={setText}
                 amount={amount} quote={quoteMedia} generate={generateMedia} isSending={busy || pending || unresolvedMedia}/> :
               <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
               {image&&<ImageAttachmentPreview locale={locale} source={image} remove={()=>setImage(null)}/>}
               {image&&!currentModel?.vision&&<div className="notice">{f.useVision}</div>}
-              {(autoEdit||designing)&&model!=='studio-free-chat'&&<small className="work-option">
+              {(autoEdit||inspecting)&&requestHost&&<small className="sn-site-read">{sx.info}</small>}
+              {(autoEdit||designing||inspecting)&&model!=='studio-free-chat'&&<small className="work-option">
                 {labels[locale].limit} {(designing&&isProject?8192:4096).toLocaleString(locale)}
               </small>}
               {designing&&<label className="work-option"><input type="checkbox" checked={isProject} disabled={busy||!!builds.find(d=>d.id===prior)?.files} onChange={e=>setCustom(e.target.checked)}/> {labels[locale].custom}</label>}
@@ -832,7 +865,7 @@ export function App() {
                 <button type="button" disabled={busy} onClick={()=>{setBuilder('');setCustom(null);setSkipMatch(true);}} aria-label={bt.cancel}><X size={16}/></button></div>}
               {selectedResource&&<div className="site-chip resource-chip">
                 <button type="button" disabled={busy||pending} title={rt.manage} onClick={()=>setResourceDialog(selectedResource)}>
-                  <Cloud size={17}/><span><small>{autoEdit?labels[locale].site:task?.key?task.mode.toUpperCase():suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
+                  <Cloud size={17}/><span><small>{inspecting?sx.inspect:autoEdit?labels[locale].site:task?.key?task.mode.toUpperCase():suggested?rt.auto:rt.linked}</small> · <bdi>{resourceName(selectedResource,catalog.items,locale)}</bdi> · {rt.manage}</span>
                 </button>
                 <button type="button" onClick={()=>{setResource('');setError('');setSkipMatch(true);}} disabled={busy} aria-label={rt.remove}><X size={16}/></button>
               </div>}
@@ -843,7 +876,7 @@ export function App() {
                 </button>
                 <button type="button" onClick={()=>{setSite(null);setSkipMatch(!site);setError('');}} disabled={busy} aria-label={st.detach}><X size={16}/></button>
               </div>}
-              <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={site?st.prompt:designing?bt.tip:t.placeholder} aria-label={t.placeholder}
+              <textarea ref={input} value={text} onChange={event => setText(event.target.value)} placeholder={site?st.prompt:designing?bt.tip:managedWelcome?sx.placeholder:t.placeholder} aria-label={t.placeholder}
                 maxLength={8000} rows={2} disabled={busy || pending || !model} onKeyDown={event => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -854,12 +887,12 @@ export function App() {
                 {!site&&<button type="button" className="resource-launch" aria-haspopup="dialog" disabled={busy||pending} title={rt.title}
                   onClick={()=>setResourceDialog('')}><Cloud size={17}/>{rt.short}</button>}
                 {!site&&<button type="button" className="site-launch" aria-haspopup="dialog" disabled={busy||pending}
-                  onClick={()=>setSiteDialog({entry:null})}><Globe size={17}/>{st.site}</button>}
+                  onClick={()=>setSiteDialog({entry:null})}><Globe size={17}/>{hosts.length?sx.files:st.site}</button>}
                 {!site&&<button type="button" className="resource-launch builder" disabled={busy||pending} title={bt.start} aria-label={bt.start}
                   onClick={()=>{if(!hosts.some(h=>h.id===resource))setResource('');setBuilder('new');input.current?.focus();}}><PanelsTopLeft size={17}/>Laravel</button>}
                 {visionModel&&<ImageAttachment locale={locale} disabled={busy||pending||!model} attach={file=>{void attach(file);}}/>}
                 <button type="submit" className="send" aria-label={t.send} title={t.send}
-                  disabled={busy || pending || !model || !text.trim() || Boolean(image&&!currentModel?.vision)}><ArrowUp size={19}/></button>
+                  disabled={busy || pending || !!block || !model || !text.trim() || Boolean(image&&!currentModel?.vision)}><ArrowUp size={19}/></button>
               </div>
             </form>}
             <p className="composer-foot">{t.foot}</p>
