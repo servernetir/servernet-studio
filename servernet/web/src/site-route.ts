@@ -48,8 +48,11 @@ export function resolveSite(text:string, items:Item[], hosts:Host[], versions:Ve
   const key = chosen?.id || '';
   const canFollow = !!focus && /همون|همین|اینم|اونم|اینو|اونو|رنگش|اندازه ش|بزرگتر|کوچیکتر|ادامه بده|مدرن تر|زیباتر|\b(it|that|same|this too|renk)\b/.test(q);
   const about = mentionsSite.test(q) || surface.test(q) || hostsInText.length>0 || canFollow;
-  if (!builder && !named && /دسترسی داری|دسترسی دارید|وصل شو|وصل هستی|سایت های من|سایت هام|کدوم سایتا|can you access|connect to my|my websites/.test(q)) {
-    return {...fallback, account:current || 'group-hosting'};
+  const nonWeb = /ایمیل|نامه|ورد(?: |$)|رستوران|کافه|سند|رزومه|مقاله|پاورپوینت|فاکتور|اکسل|کاغذ|\b(word|documents?|e-?mail|resume|invoice|restaurant|pdf|spreadsheet|excel|powerpoint|e-posta|belge|restoran)\b/.test(q);
+  if (!builder && !named && !mentionsSite.test(q) && nonWeb && !attached) return {...fallback,skip:true};
+  if (!builder && !named && mentionsSite.test(q) && /دسترسی داری|دسترسی دارید|وصل شو|وصل هستی|سایت های من|سایت هام|کدوم سایتا|can you access|connect to my|my websites|are my sites connected/.test(q)) {
+    if (state!=='ready') return {...fallback,block:state==='loading'?'loading' as const:'unavailable' as const};
+    return {...fallback, account:/سایت های من|سایت هام|my websites|my sites/.test(q)?'group-hosting':current || 'group-hosting'};
   }
   if (!builder && !about && !focus && !attached && !named && task?.mode==='website'
       && !/صفحه (?:تماس|خدمات|درباره|محصول|فرود)|برگه|صفحات|سئو|وبلاگ|فروشگاه|landing page|contact page|services page|web page/.test(q))

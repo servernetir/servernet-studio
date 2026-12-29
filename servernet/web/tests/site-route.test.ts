@@ -36,3 +36,11 @@ test('distinguish access and read-only questions from actual edits and ordinary 
   assert.equal(run('آیا به سایتم دسترسی داری؟',1).account,pin.key);
   assert.equal(run('سایت های من رو نشون بده',2).account,'group-hosting');
 });
+
+test('no account context for non-site tasks and unrelated access questions',()=>{
+ for (const q of ['Can you access the internet?','به اینترنت دسترسی داری؟','Please fix the header of my Word document','برای ایمیل من یک هدر بنویس','یک منو برای رستوران بنویس']){
+   const pick=run(q,1,pin);
+   assert.equal(pick.account,'',q);
+   assert.equal(pick.context,false,q);
+ }
+});
