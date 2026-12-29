@@ -78,6 +78,18 @@ export function readModels(payload: {data: Array<Partial<Model> & {name?: string
     .sort((a, b) => a.label.localeCompare(b.label, 'en', {numeric: true, sensitivity: 'base'}) || a.id.localeCompare(b.id));
 }
 
+// Match the gateway's interactive model, never a batch variant or a floating alias.
+const ASTRA_CHAT_ID = 'or-openaigpt-63-astra-be08f0ee0a';
+
+export function defaultChatModel(models: readonly Model[]): string {
+  const chats = models.filter(entry => entry.category === 'chat');
+  return chats.find(entry => entry.id === ASTRA_CHAT_ID)?.id
+    ?? chats.find(entry => entry.id === 'openai/gpt-6.3-astra' || entry.id === 'gpt-6.3-astra')?.id
+    ?? chats.find(entry => entry.id === 'studio-free-chat' && entry.free)?.id
+    ?? chats[0]?.id
+    ?? '';
+}
+
 export function filterModels(models: Model[], query: string, category: Category | 'all' = 'all') {
   const text = query.trim().toLowerCase();
   return models.filter(model => (category === 'all' || model.category === category)
